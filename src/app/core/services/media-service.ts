@@ -42,6 +42,8 @@ export class MediaService {
 
         if (folderId) {
             params = params.set('folderId', folderId);
+        } else {
+            params = params.set('allFolders', true);
         }
 
         return this.http.get<MediaPage>(
@@ -54,6 +56,7 @@ export class MediaService {
         q?: string;
         type?: MediaType | '';
         folderId?: string | null;
+        allFolders?: boolean;
         page?: number;
         size?: number;
         sortBy?: MediaSortField;
@@ -74,6 +77,8 @@ export class MediaService {
         }
         if (options.folderId) {
             params = params.set('folderId', options.folderId);
+        } else if (options.allFolders) {
+            params = params.set('allFolders', true);
         }
 
         return this.http.get<MediaPage>(
@@ -93,11 +98,8 @@ export class MediaService {
         );
     }
 
-    delete(id: string): Observable<void> {
-
-        return this.http.delete<void>(
-            `${this.baseUrl}/api/media/${id}`
-        );
+    moveToTrash(id: string): Observable<void> {
+        return this.http.post<void>(`${this.baseUrl}/api/media/${id}/trash`, null);
     }
 
     download(id: string): Observable<Blob> {

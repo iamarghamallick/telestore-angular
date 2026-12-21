@@ -8,6 +8,8 @@ import { routes } from '../../../app.routes';
 import { AuthService } from '../../../core/services/auth-service';
 import { FolderService } from '../../../core/services/folder-service';
 import { MediaService } from '../../../core/services/media-service';
+import { TrashService } from '../../../core/services/trash-service';
+import { SharingService } from '../../../core/services/sharing-service';
 import { UserService } from '../../../core/services/user-service';
 import { Folder } from '../../../shared/models/folder';
 import { Media, MediaType } from '../../../shared/models/media';
@@ -51,6 +53,8 @@ describe('Drive navigation', () => {
         { provide: AuthService, useValue: { isAuthenticated: true, isAuthenticated$: of(true) } },
         { provide: UserService, useValue: { profile: signal({ name: 'Sample User' }) } },
         { provide: MediaService, useValue: { search, getMedia } },
+        { provide: TrashService, useValue: { list: () => of([]) } },
+        { provide: SharingService, useValue: { list: () => of({current:null,items:[]}) } },
         {
           provide: FolderService,
           useValue: { getAllFolders: () => of([folder, nested]), getChildFolders: () => of([]) },
@@ -84,7 +88,12 @@ describe('Drive navigation', () => {
           expect.objectContaining({ sortBy: 'size', sortDir: 'desc' }),
         );
       }
-      if (id === 'trash') expect(root.textContent).toContain('permanently');
+      if (id === 'trash') {
+        expect(root.textContent).toContain('Trash is empty');
+        expect(root.textContent).toContain('30 days');
+        expect(root.querySelector('[aria-label="Search Trash"]')).toBeTruthy();
+        expect(root.querySelector('[aria-label="Drive layout"]')).toBeNull();
+      }
     }
     expect(sidebar.querySelectorAll('nav a')).toHaveLength(7);
   }, 60000);

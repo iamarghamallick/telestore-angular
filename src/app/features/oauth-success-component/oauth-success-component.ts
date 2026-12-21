@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth-service';
+import { afterSignIn } from '../../core/guards/share-return';
 
 @Component({
   imports: [],
@@ -24,7 +25,7 @@ export class OauthSuccessComponent {
 
     this.authService.setToken(token);
 
-    this.router.navigate(['/drive/my-drive'], {
+    this.router.navigateByUrl(afterSignIn(), {
       replaceUrl: true
     });
   }

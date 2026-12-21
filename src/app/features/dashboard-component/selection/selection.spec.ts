@@ -130,17 +130,18 @@ describe('Drive selection', () => {
     click('Select file note.txt');
     click('Select folder Photos');
     click('Select file lake.png');
-    click('Delete selected');
-    expect(dialog.textContent).toContain('Delete 2 items');
+    click('Move selected to Trash');
+    expect(dialog.textContent).toContain('Move 2 items to Trash');
+    expect(dialog.textContent).toContain('30 days');
     dialog.querySelector('button')!.click();
     fixture.detectChanges();
     expect(keys()).toHaveLength(3);
     http.expectNone((r) => r.method === 'DELETE');
-    click('Delete selected');
+    click('Move selected to Trash');
     confirm();
-    http.expectOne((r) => r.method === 'DELETE' && r.url.endsWith('/folder/same')).flush(null);
+    http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/folder/same/trash')).flush(null);
     http
-      .expectOne((r) => r.method === 'DELETE' && r.url.endsWith('/media/same'))
+      .expectOne((r) => r.method === 'POST' && r.url.endsWith('/media/same/trash'))
       .flush({}, { status: 409, statusText: 'Conflict' });
     http.expectOne(listing).flush(page([note]));
     fixture.detectChanges();

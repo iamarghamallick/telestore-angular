@@ -1,4 +1,7 @@
 import { Media, MediaType } from '../../../shared/models/media';
+import type { Observable } from 'rxjs';
+
+export type PreviewFile = Pick<Media, 'id' | 'filename' | 'mimeType' | 'extension' | 'size' | 'mediaType'>;
 
 const formats = new Map([
   ['pdf', 'application/pdf'],
@@ -47,7 +50,7 @@ const aliases = new Map([
 ]);
 
 // Some uploads arrive as generic binary data. Only fall back to known file formats.
-export function previewMimeType(file: Media): string | undefined {
+export function previewMimeType(file: PreviewFile): string | undefined {
   const mime = file.mimeType?.split(';')[0].trim().toLowerCase();
   if (supportedTypes.has(mime)) return mime;
   if (aliases.has(mime)) return aliases.get(mime);
@@ -66,7 +69,7 @@ export function previewMimeType(file: Media): string | undefined {
   return formats.get(extension);
 }
 
-export function previewKind(file: Media) {
+export function previewKind(file: PreviewFile) {
   const mime = previewMimeType(file);
   if (!mime) return undefined;
   if (mime === 'application/pdf') return 'pdf';
@@ -82,7 +85,8 @@ export const previewIcons = {
   audio: 'heroMusicalNote',
 };
 
-export interface PreviewSelection {
-  files: Media[];
+export interface PreviewSelection<T extends PreviewFile = Media> {
+  files: T[];
   index: number;
+  download?: (id: string) => Observable<Blob>;
 }

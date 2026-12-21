@@ -53,11 +53,11 @@
       type="button"
       [class]="control"
       class="text-red-700 dark:text-red-300"
-      aria-label="Delete selected"
-      title="Delete selected"
+      aria-label="Move selected to Trash"
+      title="Move selected to Trash"
       (click)="start('delete')"
     >
-      <ng-icon name="heroTrash" size="18" /><span class="hidden sm:inline">Delete</span>
+      <ng-icon name="heroTrash" size="18" /><span class="hidden sm:inline">Move to Trash</span>
     </button>
   </div>
 }
@@ -75,7 +75,7 @@
           Move selected items
         }
         @case ('delete') {
-          Delete selected items?
+          Move selected items to Trash?
         }
         @case ('download') {
           Preparing download
@@ -103,8 +103,8 @@
     } @else {
       @if (mode === 'delete') {
         <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
-          These items and all contents of selected folders will be permanently deleted. This cannot
-          be undone.
+          You can restore these items and the contents of selected folders from Trash for 30 days.
+          After that, TeleStore deletes them permanently.
         </p>
         <ul
           class="mt-4 max-h-[36dvh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800"
@@ -185,8 +185,8 @@
             mode === 'move' ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-red-600 hover:bg-red-700'
           "
         >
-          {{ mode === 'move' ? 'Move' : 'Delete' }} {{ targets().length }}
-          {{ targets().length === 1 ? 'item' : 'items' }}
+          Move {{ targets().length }} {{ targets().length === 1 ? 'item' : 'items'
+          }}{{ mode === 'delete' ? ' to Trash' : '' }}
         </button>
       }
     </div>

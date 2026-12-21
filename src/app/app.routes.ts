@@ -14,6 +14,10 @@ import { driveSections } from './features/dashboard-component/drive-sections';
 
 export const routes: Routes = [
     {
+        path: 'share',
+        loadComponent: () => import('./features/dashboard-component/sharing/shared-link').then(m => m.SharedLink),
+    },
+    {
         path: '',
         pathMatch: 'full',
         component: HomeComponent,

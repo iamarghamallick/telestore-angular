@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { AuthService } from '../../core/services/auth-service';
+import { afterSignIn } from '../../core/guards/share-return';
 import { heroArrowPath, heroEnvelope, heroExclamationTriangle, heroEye, heroEyeSlash, heroLockClosed } from '@ng-icons/heroicons/outline';
 
 @Component({
@@ -61,7 +62,7 @@ export class LoginComponent {
     this.isLoading.set(true);
 
     this.authService.login(this.loginForm.getRawValue()).subscribe({
-      next: () => this.router.navigate(['drive/my-drive']),
+      next: () => this.router.navigateByUrl(afterSignIn()),
       error: (err: HttpErrorResponse) => {
         this.isLoading.set(false);
         if (err.status === 403) {

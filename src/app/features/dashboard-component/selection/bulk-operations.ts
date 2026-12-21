@@ -102,8 +102,8 @@ export class BulkOperations {
         if (action === 'delete') {
           request =
             item.kind === 'folder'
-              ? this.folders.deleteFolder(item.data.id)
-              : this.media.delete(item.data.id);
+              ? this.folders.moveToTrash(item.data.id)
+              : this.media.moveToTrash(item.data.id);
         } else {
           request =
             item.kind === 'folder'

@@ -41,6 +41,10 @@ import { FileThumbnail } from './file-thumbnail/file-thumbnail';
 import { ThumbnailService } from './file-thumbnail/thumbnail-service';
 import { DashboardItem, DriveSelection } from './selection/drive-selection';
 import { SelectionToolbar } from './selection/selection-toolbar';
+import { TrashView } from './trash/trash-view';
+import { SharedView } from './sharing/shared-view';
+import { ShareDialog } from './sharing/share-dialog';
+import type { ShareTarget } from '../../core/services/sharing-service';
 import { DriveSection, driveSections } from './drive-sections';
 import { DriveLibrary, Usage, folderPath, formatBytes } from './drive-library';
 
@@ -57,7 +61,7 @@ function savedView(): DriveView {
 
 @Component({
   selector: 'app-dashboard-component',
-  imports: [DatePipe, NgIcon, FilePreview, FileThumbnail, FileUpload, SelectionToolbar],
+  imports: [DatePipe, NgIcon, FilePreview, FileThumbnail, FileUpload, SelectionToolbar, TrashView, SharedView, ShareDialog],
   host: { '(document:keydown)': 'onSelectionKey($event)' },
   providers: [
     ThumbnailService,
@@ -95,7 +99,11 @@ export class DashboardComponent {
   readonly navigationOpen = input(false);
   readonly folderRequested = output<string | null>();
   readonly title = computed(() => driveSections.find(({id}) => id === this.section())!.name);
-  readonly unavailable = computed(() => this.section() === 'shared' || this.section() === 'trash');
+  readonly shared = computed(() => this.section() === 'shared');
+  readonly shareTarget = signal<ShareTarget | null>(null);
+  readonly searchLabel = computed(() => this.shared() ? 'Search shared items' : this.section() === 'trash' ? 'Search Trash' : 'Search files');
+  protected readonly bulk = viewChild(SelectionToolbar);
+  protected readonly trashView = viewChild(TrashView);
   readonly personal = computed(() => this.section() === 'starred' || this.section() === 'recent');
   readonly library = inject(DriveLibrary);
   readonly fileSize = formatBytes;
@@ -195,11 +203,11 @@ export class DashboardComponent {
   // ----- Download -----
   downloadingFileId = signal<string | null>(null);
 
-  readonly modalOpen = computed(() => !!(this.preview() || this.showCreateFolder() ||
+  readonly modalOpen = computed(() => !!(this.shareTarget() || this.preview() || this.showCreateFolder() ||
     this.renameTarget() || this.moveTarget() || this.moveFolderTarget() || this.deleteTarget()));
 
   protected onSelectionKey(event: KeyboardEvent): void {
-    if (event.defaultPrevented || this.modalOpen() || this.unavailable() || document.querySelector('dialog[open]')) return;
+    if (event.defaultPrevented || this.modalOpen() || this.shared() || this.section() === 'trash' || document.querySelector('dialog[open]')) return;
     if (event.target instanceof Element &&
         event.target.closest('input:not([type=checkbox]), textarea, select, [contenteditable="true"]')) return;
     if (event.key === 'Escape') {
@@ -239,7 +247,7 @@ export class DashboardComponent {
   }
 
   ngOnInit(): void {
-    if (this.unavailable()) return;
+    if (this.shared() || this.section() === 'trash') return;
     if (this.section() === 'home') this.pageSize.set(8);
     if (this.section() === 'storage') this.sortBy.set('size');
     // Coalesce completions and refresh in place without unmounting the current grid.
@@ -415,11 +423,7 @@ export class DashboardComponent {
       .search({
         q: this.searchQuery() || undefined,
         type: this.typeFilter() || undefined,
-        // NOTE: /api/media only supports filtering BY a given folderId —
-        // there's no way to ask for "files with no folder". So at root
-        // this lists every file across all folders rather than just
-        // root-level ones. A real fix needs a backend change (e.g. a
-        // reserved folderId value meaning "root only").
+        allFolders: section === 'home' || section === 'storage',
         folderId: folder ? folder.id : null,
         page: this.currentPage(),
         size: this.pageSize(),
@@ -480,6 +484,7 @@ export class DashboardComponent {
 
   onSearchChange(value: string): void {
     this.searchQuery.set(value);
+    if (this.shared() || this.section() === 'trash') return;
     this.currentPage.set(0);
     this.loadMedia();
   }
@@ -523,6 +528,13 @@ export class DashboardComponent {
 
   browseFiles(): void {
     this.uploader().browse();
+  }
+
+  protected share(item: Media | Folder): void {
+    this.closeAllMenus();
+    this.shareTarget.set('filename' in item
+      ? { kind: 'file', id: item.id, name: item.filename }
+      : { kind: 'folder', id: item.id, name: item.name });
   }
 
   toggleStar(item: Media | Folder): void {
@@ -801,45 +813,25 @@ export class DashboardComponent {
 
   confirmDelete(): void {
     const target = this.deleteTarget();
-    if (!target) return;
+    if (!target || this.deleting()) return;
 
     this.deleting.set(true);
     this.deleteError.set(null);
 
-    if (target.kind === 'folder') {
-      this.folderService.deleteFolder(target.data.id).subscribe({
-        next: () => {
-          this.deleting.set(false);
-          this.deleteTarget.set(null);
-          this.folders.update((list) => list.filter((f) => f.id !== target.data.id));
-          this.allFolders.update((list) => list.filter((f) => f.id !== target.data.id));
-          this.savedFiles = null;
-          this.loadFolders(true);
-          this.loadMedia(true);
-        },
-        error: (error) => {
-          this.deleting.set(false);
-          this.deleteError.set(error?.error?.message ?? 'Unable to delete folder.');
-        },
-      });
-    } else {
-      this.mediaService.delete(target.data.id).subscribe({
-        next: () => {
-          this.deleting.set(false);
-          this.deleteTarget.set(null);
-          this.media.update((list) => list.filter((m) => m.id !== target.data.id));
-          this.totalElements.update((n) => Math.max(0, n - 1));
-          this.savedFiles = this.savedFiles?.filter((m) => m.id !== target.data.id) ?? null;
-          this.loadUsage();
-          if (this.personal()) this.showSavedFiles();
-          else if (!this.media().length && this.currentPage()) this.loadMedia(true);
-        },
-        error: (error) => {
-          this.deleting.set(false);
-          this.deleteError.set(error?.error?.message ?? 'Unable to delete file.');
-        },
-      });
-    }
+    const request = target.kind === 'folder'
+      ? this.folderService.moveToTrash(target.data.id)
+      : this.mediaService.moveToTrash(target.data.id);
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.deleting.set(false);
+        this.deleteTarget.set(null);
+        this.refreshAfterBulk();
+      },
+      error: () => {
+        this.deleting.set(false);
+        this.deleteError.set('Could not move this item to Trash. Refresh and try again.');
+      },
+    });
   }
 
   // ===================== Template helpers =====================

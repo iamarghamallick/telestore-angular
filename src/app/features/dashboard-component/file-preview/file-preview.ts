@@ -34,7 +34,7 @@ import { EMPTY, from, switchMap } from 'rxjs';
 import { MediaService } from '../../../core/services/media-service';
 import type { Media } from '../../../shared/models/media';
 import { openPdf, renderPage } from './pdf-preview';
-import { previewIcons, previewKind, previewMimeType, PreviewSelection } from './preview-file';
+import { previewIcons, previewKind, previewMimeType, PreviewFile, PreviewSelection } from './preview-file';
 
 interface Size {
   width: number;
@@ -65,10 +65,10 @@ interface Size {
   templateUrl: './file-preview.html',
   styleUrl: './file-preview.css',
 })
-export class FilePreview {
-  readonly selection = input.required<PreviewSelection>();
+export class FilePreview<T extends PreviewFile = Media> {
+  readonly selection = input.required<PreviewSelection<T>>();
   readonly closed = output<void>();
-  readonly fileChanged = output<Media>();
+  readonly fileChanged = output<T>();
   protected readonly index = linkedSignal(() => this.selection().index);
   protected readonly file = computed(() => this.selection().files[this.index()]);
   protected readonly kind = computed(() => previewKind(this.file())!);
@@ -127,8 +127,8 @@ export class FilePreview {
       this.pdf.set(null);
 
       let url: string | undefined;
-      const request = this.media
-        .download(file.id)
+      const download = this.selection().download;
+      const request = (download ? download(file.id) : this.media.download(file.id))
         .pipe(
           switchMap((blob) => {
             const mime = previewMimeType(file);

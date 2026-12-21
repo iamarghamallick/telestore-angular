@@ -1,6 +1,7 @@
 import { CanActivateFn, Router } from "@angular/router";
 import { AuthService } from "../services/auth-service";
 import { inject } from "@angular/core";
+import { rememberShare } from './share-return';
 
 export const authGuard: CanActivateFn = (route, state) => {
     const authService = inject(AuthService);
@@ -10,6 +11,7 @@ export const authGuard: CanActivateFn = (route, state) => {
         return true;
     }
 
+    if (state.url === '/drive/shared') rememberShare('/drive/shared');
     router.navigate(['/login']);
 
     return false;

@@ -143,7 +143,11 @@ export class SelectionToolbar {
           if (failed.length !== items.length) this.changed.emit();
           if (failed.length) {
             this.failed.set(failed);
-            this.error.set('Could not ' + action + ' the following items. They remain selected.');
+            this.error.set(
+              action === 'delete'
+                ? 'These items could not be moved to Trash. They remain selected.'
+                : 'Could not move the following items. They remain selected.',
+            );
           } else {
             this.close();
           }

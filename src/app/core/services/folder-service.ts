@@ -64,10 +64,7 @@ export class FolderService {
         );
     }
 
-    deleteFolder(id: string): Observable<void> {
-
-        return this.http.delete<void>(
-            `${this.baseUrl}/api/folder/${id}`
-        );
+    moveToTrash(id: string): Observable<void> {
+        return this.http.post<void>(`${this.baseUrl}/api/folder/${id}/trash`, null);
     }
 }

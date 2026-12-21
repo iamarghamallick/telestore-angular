@@ -35,7 +35,7 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
         router.navigate(['/login']);
     };
 
-    if (isPublicEndpoint(req.url)) {
+    if (isPublicEndpoint(req.url) || (req.method === 'GET' && req.url.includes('/api/shared/public') && req.headers.has('X-Share-Link'))) {
         return next(req);
     }
 

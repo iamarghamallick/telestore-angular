@@ -100,7 +100,7 @@ describe('FilePreview', () => {
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(FilePreview);
+    fixture = TestBed.createComponent(FilePreview<Media>);
     root = fixture.nativeElement;
     fixture.componentRef.setInput('selection', { files: [image, other], index: 0 });
     fixture.detectChanges();

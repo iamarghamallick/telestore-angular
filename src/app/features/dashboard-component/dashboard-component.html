@@ -1,17 +1,16 @@
 @let grid = view() === 'grid';
 @let checkbox = 'size-4 shrink-0 cursor-pointer accent-indigo-600 scheme-light dark:scheme-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500';
 <app-file-upload #uploader [folder]="currentFolder()"
-    [disabled]="navigationOpen() || modalOpen() || !!bulk.action() || (!!folderId() && !currentFolder())" />
+    [disabled]="navigationOpen() || modalOpen() || !!bulk()?.action() || !!trashView()?.confirming() || (!!folderId() && !currentFolder())" />
 @let columns = 'grid grid-cols-1 gap-3 min-[22.5rem]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 sm:gap-4';
 @let rows = 'divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900';
 @let filterStyle = 'h-9 min-w-0 cursor-pointer rounded-lg border border-slate-200 bg-white px-1.5 min-[24rem]:px-2.5 text-sm text-slate-700 outline-none hover:border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:focus:ring-indigo-900';
 
 <header class="relative z-30 flex h-16 shrink-0 items-center gap-2 px-2 sm:h-[4.75rem] sm:gap-4 sm:pr-2 sm:pl-0" (click)="closeAllMenus()">
     <ng-content select="[driveMenu]" />
-    @if (!unavailable()) {
     <div class="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-slate-200/70 px-3 transition focus-within:bg-white focus-within:shadow-md focus-within:ring-1 focus-within:ring-indigo-200 sm:h-12 sm:max-w-2xl sm:gap-3 sm:px-5 dark:bg-slate-800 dark:focus-within:bg-slate-900 dark:focus-within:ring-indigo-800">
         <ng-icon name="heroMagnifyingGlass" size="20" class="shrink-0 text-slate-500 dark:text-slate-300"></ng-icon>
-        <input type="text" aria-label="Search files" placeholder="Search files" [value]="searchQuery()"
+        <input type="text" [attr.aria-label]="searchLabel()" [placeholder]="searchLabel()" [value]="searchQuery()"
             (input)="onSearchChange($any($event.target).value)"
             class="min-w-0 flex-1 bg-transparent text-base text-slate-900 outline-none placeholder:text-slate-500 dark:text-white dark:placeholder:text-slate-400" />
         @if (searchQuery()) {
@@ -20,13 +19,15 @@
         </button>
         }
     </div>
-    } @else {
-    <span class="text-lg font-semibold tracking-tight lg:hidden">TeleStore</span>
-    }
     <ng-content select="[driveAccount]" />
 </header>
 
 <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white sm:rounded-3xl dark:bg-slate-900" (click)="closeAllMenus()">
+    @if (section() === 'trash') {
+    <app-trash-view [query]="searchQuery()" />
+    } @else if (shared()) {
+    <app-shared-view [query]="searchQuery()" (navigated)="searchQuery.set('')" />
+    } @else {
     <div class="sticky top-0 z-20 bg-white px-4 pt-4 pb-3 sm:px-6 sm:pt-5 lg:px-7 dark:bg-slate-900">
         <div class="flex items-center gap-2 sm:gap-4">
             @if (currentFolder()) {
@@ -45,7 +46,6 @@
             } @else {
             <h1 class="text-xl font-semibold tracking-tight sm:text-2xl">{{ title() }}</h1>
             }
-            @if (!unavailable()) {
             <div role="group" aria-label="Drive layout"
                 class="ml-auto flex shrink-0 divide-x divide-slate-200 overflow-hidden rounded-full border border-slate-200 dark:divide-slate-600 dark:border-slate-600">
                 @for (option of viewOptions; track option.value) {
@@ -59,11 +59,10 @@
                 </button>
                 }
             </div>
-            }
         </div>
 
-        <app-selection-toolbar #bulk [selection]="selection" (changed)="refreshAfterBulk()" />
-        @if (!selection.count() && !unavailable()) {
+        <app-selection-toolbar [selection]="selection" (changed)="refreshAfterBulk()" />
+        @if (!selection.count()) {
         <div class="mt-4 flex flex-wrap items-center gap-1 min-[24rem]:gap-2">
             <select [value]="typeFilter()" (change)="onTypeFilterChange($any($event.target).value)"
                 aria-label="Filter by type" [class]="filterStyle">
@@ -98,21 +97,6 @@
     </div>
 
     <main class="px-4 pt-3 pb-24 sm:px-6 lg:px-7">
-        @if (unavailable()) {
-        <section class="mx-auto flex min-h-[50dvh] max-w-sm flex-col items-center justify-center gap-3 text-center">
-            <div class="mb-2 grid size-20 place-items-center rounded-3xl bg-indigo-50 text-indigo-500 dark:bg-indigo-500/15 dark:text-indigo-300">
-                <ng-icon [name]="section() === 'trash' ? 'heroTrash' : 'heroUsers'" size="38" />
-            </div>
-            @if (section() === 'trash') {
-            <h2 class="text-lg font-semibold">Deleted items can’t be recovered</h2>
-            <p class="text-sm leading-6 text-slate-500 dark:text-slate-400">TeleStore currently deletes files and folders permanently. There are no saved copies to restore here.</p>
-            } @else {
-            <h2 class="text-lg font-semibold">Sharing isn’t available yet</h2>
-            <p class="text-sm leading-6 text-slate-500 dark:text-slate-400">TeleStore doesn’t currently support sharing files or folders between accounts.</p>
-            }
-            <button type="button" (click)="goToRoot()" class="mt-2 cursor-pointer rounded-full bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">Go to My Drive</button>
-        </section>
-        } @else {
         @if (section() === 'storage') {
         <section class="mb-7 rounded-2xl bg-slate-50 p-5 dark:bg-slate-800/70" aria-label="Storage usage">
             @if (usageError()) {
@@ -205,6 +189,10 @@
                         <div
                             class="absolute right-0 z-30 mt-1 w-36 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg sm:w-40 dark:border-slate-700 dark:bg-slate-900">
 
+                            <button type="button" (click)="share(folder)"
+                                class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
+                                <ng-icon name="heroUsers" size="16" class="text-slate-400" /> Share
+                            </button>
                             <button type="button" (click)="toggleStar(folder)"
                                 class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
                                 <ng-icon name="heroStar" size="16" class="text-amber-500" />
@@ -225,7 +213,7 @@
                             <button type="button" (click)="openDeleteFolder(folder)"
                                 class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40">
                                 <ng-icon name="heroTrash" size="16"></ng-icon>
-                                Delete
+                                Move to Trash
                             </button>
 
                         </div>
@@ -435,6 +423,10 @@
                                 </button>
                                 }
 
+                                <button type="button" (click)="share(file)"
+                                    class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
+                                    <ng-icon name="heroUsers" size="16" class="text-slate-400" /> Share
+                                </button>
                                 <button type="button" (click)="toggleStar(file)"
                                     class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
                                     <ng-icon name="heroStar" size="16" class="text-amber-500" />
@@ -455,7 +447,7 @@
                                 <button type="button" (click)="openDeleteMedia(file)"
                                     class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40">
                                     <ng-icon name="heroTrash" size="16"></ng-icon>
-                                    Delete
+                                    Move to Trash
                                 </button>
 
                             </div>
@@ -493,11 +485,15 @@
 
         </section>
 
-        }
     </main>
+    }
 
 </div>
 
+
+@if (shareTarget(); as target) {
+<app-share-dialog [target]="target" (closed)="shareTarget.set(null)" />
+}
 
 @if (preview(); as selection) {
 <app-file-preview [selection]="selection" (fileChanged)="library.record($event)" (closed)="preview.set(null)" />
@@ -777,14 +773,11 @@
             </div>
             <div class="min-w-0">
                 <h3 class="text-base font-semibold text-slate-900 dark:text-white">
-                    Delete {{ target.kind === 'folder' ? 'folder' : 'file' }}?
+                    Move {{ target.kind === 'folder' ? 'folder' : 'file' }} to Trash?
                 </h3>
-                <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                    @if (target.kind === 'folder') {
-                    "{{ target.data.name }}" and everything inside it will be permanently deleted.
-                    } @else {
-                    "{{ target.data.filename }}" will be permanently deleted.
-                    }
+                <p class="mt-1 wrap-anywhere text-sm text-slate-500 dark:text-slate-400">
+                    You can restore “{{ target.kind === 'folder' ? target.data.name : target.data.filename }}”{{ target.kind === 'folder' ? ' and its contents' : '' }}
+                    from Trash for 30 days. After that, deletion is permanent.
                 </p>
             </div>
         </div>
@@ -800,7 +793,7 @@
             </button>
             <button type="button" (click)="confirmDelete()" [disabled]="deleting()"
                 class="cursor-pointer rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-600 dark:hover:bg-red-700">
-                @if (deleting()) { Deleting... } @else { Delete }
+                @if (deleting()) { Moving… } @else { Move to Trash }
             </button>
         </div>
 
