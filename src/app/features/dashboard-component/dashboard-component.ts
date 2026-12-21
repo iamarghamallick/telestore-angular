@@ -1,6 +1,7 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subscription, auditTime, filter } from 'rxjs';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { HttpEventType } from '@angular/common/http';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   heroArrowDownTray,
@@ -30,6 +31,8 @@ import {
 
 import { FolderService } from '../../core/services/folder-service';
 import { MediaService } from '../../core/services/media-service';
+import { UploadQueue } from '../../core/services/upload-queue';
+import { FileUpload } from './file-upload/file-upload';
 import { Folder } from '../../shared/models/folder';
 import { Media, MediaSortField, MediaType, SortDirection } from '../../shared/models/media';
 import { FilePreview } from './file-preview/file-preview';
@@ -55,7 +58,7 @@ type DashboardItem =
 
 @Component({
   selector: 'app-dashboard-component',
-  imports: [DecimalPipe, DatePipe, NgIcon, FilePreview, FileThumbnail],
+  imports: [DecimalPipe, DatePipe, NgIcon, FilePreview, FileThumbnail, FileUpload],
   providers: [
     ThumbnailService,
     provideIcons({
@@ -89,6 +92,9 @@ type DashboardItem =
 export class DashboardComponent {
   private folderService = inject(FolderService);
   private mediaService = inject(MediaService);
+  private readonly uploads = inject(UploadQueue);
+  private readonly destroyRef = inject(DestroyRef);
+  private mediaRequest?: Subscription;
 
   readonly MediaType = MediaType;
   readonly view = signal<DriveView>(savedView());
@@ -145,13 +151,6 @@ export class DashboardComponent {
   creatingFolder = signal(false);
   createFolderError = signal<string | null>(null);
 
-  // ----- Upload modal -----
-  showUpload = signal(false);
-  selectedFile = signal<File | null>(null);
-  uploading = signal(false);
-  uploadProgress = signal(0);
-  uploadError = signal<string | null>(null);
-
   // ----- Per-item "..." menu -----
   openMenuId = signal<string | null>(null);
 
@@ -184,6 +183,12 @@ export class DashboardComponent {
   downloadingFileId = signal<string | null>(null);
 
   ngOnInit(): void {
+    // Coalesce completions and refresh in place without unmounting the current grid.
+    this.uploads.uploaded.pipe(
+      filter((folderId) => !this.currentFolder() || this.currentFolder()?.id === folderId),
+      auditTime(350),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(() => this.loadMedia(true));
     this.loadAllFolders();
     this.loadCurrentFolder();
   }
@@ -239,13 +244,14 @@ export class DashboardComponent {
     });
   }
 
-  loadMedia(): void {
-    this.loadingMedia.set(true);
+  loadMedia(background = false): void {
+    this.mediaRequest?.unsubscribe();
+    if (!background) this.loadingMedia.set(true);
     this.mediaError.set(null);
 
     const folder = this.currentFolder();
 
-    this.mediaService
+    this.mediaRequest = this.mediaService
       .search({
         q: this.searchQuery() || undefined,
         type: this.typeFilter() || undefined,
@@ -260,6 +266,7 @@ export class DashboardComponent {
         sortBy: this.sortBy(),
         sortDir: this.sortDir(),
       })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (response) => {
           this.media.set(response.content);
@@ -354,11 +361,6 @@ export class DashboardComponent {
     this.openCreateFolder();
   }
 
-  openUploadFromMenu(): void {
-    this.showNewMenu.set(false);
-    this.openUpload();
-  }
-
   // ===================== Create folder =====================
 
   openCreateFolder(): void {
@@ -395,68 +397,6 @@ export class DashboardComponent {
         console.error('Failed to create folder:', error);
         this.creatingFolder.set(false);
         this.createFolderError.set(error?.error?.message ?? 'Unable to create folder.');
-      },
-    });
-  }
-
-  // ===================== Upload =====================
-
-  openUpload(): void {
-    this.selectedFile.set(null);
-    this.uploadProgress.set(0);
-    this.uploadError.set(null);
-    this.showUpload.set(true);
-  }
-
-  closeUpload(): void {
-    if (this.uploading()) return;
-    this.showUpload.set(false);
-  }
-
-  onFileSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    if (!input.files?.length) return;
-    this.selectedFile.set(input.files[0]);
-    this.uploadError.set(null);
-  }
-
-  removeSelectedFile(): void {
-    if (this.uploading()) return;
-    this.selectedFile.set(null);
-    this.uploadProgress.set(0);
-    this.uploadError.set(null);
-  }
-
-  submitUpload(): void {
-    const file = this.selectedFile();
-    if (!file) {
-      this.uploadError.set('Please choose a file.');
-      return;
-    }
-
-    this.uploading.set(true);
-    this.uploadProgress.set(0);
-    this.uploadError.set(null);
-
-    const folderId = this.currentFolder()?.id ?? null;
-
-    this.mediaService.upload(file, folderId).subscribe({
-      next: (event) => {
-        if (event.type === HttpEventType.UploadProgress && event.total) {
-          this.uploadProgress.set(Math.round((event.loaded / event.total) * 100));
-        } else if (event.type === HttpEventType.Response) {
-          this.uploading.set(false);
-          this.uploadProgress.set(100);
-          this.showUpload.set(false);
-          this.selectedFile.set(null);
-          this.loadMedia();
-        }
-      },
-      error: (error) => {
-        console.error('Upload failed:', error);
-        this.uploading.set(false);
-        this.uploadProgress.set(0);
-        this.uploadError.set(error?.error?.message ?? 'Unable to upload the file.');
       },
     });
   }

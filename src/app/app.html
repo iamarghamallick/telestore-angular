@@ -3,3 +3,7 @@
 <router-outlet />
 
 <app-footer-component />
+
+@defer (when uploads.items().length) {
+  <app-upload-manager />
+}
