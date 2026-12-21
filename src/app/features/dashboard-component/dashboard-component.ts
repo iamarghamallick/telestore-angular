@@ -39,6 +39,8 @@ import { FilePreview } from './file-preview/file-preview';
 import { previewIcons, previewKind, PreviewSelection } from './file-preview/preview-file';
 import { FileThumbnail } from './file-thumbnail/file-thumbnail';
 import { ThumbnailService } from './file-thumbnail/thumbnail-service';
+import { DashboardItem, DriveSelection } from './selection/drive-selection';
+import { SelectionToolbar } from './selection/selection-toolbar';
 
 type DriveView = 'list' | 'grid';
 const viewKey = 'telestore.driveView';
@@ -51,14 +53,10 @@ function savedView(): DriveView {
   }
 }
 
-/** A single entry rendered in the rename/delete modals — either a folder or a file. */
-type DashboardItem =
-  | { kind: 'folder'; data: Folder }
-  | { kind: 'media'; data: Media };
-
 @Component({
   selector: 'app-dashboard-component',
-  imports: [DecimalPipe, DatePipe, NgIcon, FilePreview, FileThumbnail, FileUpload],
+  imports: [DecimalPipe, DatePipe, NgIcon, FilePreview, FileThumbnail, FileUpload, SelectionToolbar],
+  host: { '(document:keydown)': 'onSelectionKey($event)' },
   providers: [
     ThumbnailService,
     provideIcons({
@@ -95,6 +93,7 @@ export class DashboardComponent {
   private readonly uploads = inject(UploadQueue);
   private readonly destroyRef = inject(DestroyRef);
   private mediaRequest?: Subscription;
+  private folderRequest?: Subscription;
 
   readonly MediaType = MediaType;
   readonly view = signal<DriveView>(savedView());
@@ -123,6 +122,7 @@ export class DashboardComponent {
   folderError = signal<string | null>(null);
 
   media = signal<Media[]>([]);
+  readonly selection = new DriveSelection(this.folders, this.media);
   loadingMedia = signal(false);
   mediaError = signal<string | null>(null);
 
@@ -182,6 +182,47 @@ export class DashboardComponent {
   // ----- Download -----
   downloadingFileId = signal<string | null>(null);
 
+  readonly modalOpen = computed(() => !!(this.preview() || this.showCreateFolder() ||
+    this.renameTarget() || this.moveTarget() || this.moveFolderTarget() || this.deleteTarget()));
+
+  protected onSelectionKey(event: KeyboardEvent): void {
+    if (event.defaultPrevented || this.modalOpen() || document.querySelector('dialog[open]')) return;
+    if (event.target instanceof Element &&
+        event.target.closest('input:not([type=checkbox]), textarea, select, [contenteditable="true"]')) return;
+    if (event.key === 'Escape') {
+      this.closeAllMenus();
+      this.selection.clear();
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' &&
+        !event.altKey && !this.loadingFolders() && !this.loadingMedia() && this.selection.items().length) {
+      event.preventDefault();
+      this.closeAllMenus();
+      this.selection.selectAll();
+    }
+  }
+
+  protected activate(event: MouseEvent, key: string, item: Folder | Media): void {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || this.selection.count()) {
+      this.selection.toggle(key, event);
+    } else if ('filename' in item) {
+      if (previewKind(item)) this.openPreview(item);
+      else this.selection.toggle(key, event);
+    } else {
+      this.openFolder(item);
+    }
+  }
+
+  protected checkItem(event: MouseEvent, key: string): void {
+    event.stopPropagation();
+    this.closeAllMenus();
+    this.selection.toggle(key, event);
+  }
+
+  protected refreshAfterBulk(): void {
+    this.loadAllFolders();
+    this.loadFolders(true);
+    this.loadMedia(true);
+  }
+
   ngOnInit(): void {
     // Coalesce completions and refresh in place without unmounting the current grid.
     this.uploads.uploaded.pipe(
@@ -220,8 +261,12 @@ export class DashboardComponent {
     this.loadMedia();
   }
 
-  private loadFolders(): void {
-    this.loadingFolders.set(true);
+  private loadFolders(background = false): void {
+    this.folderRequest?.unsubscribe();
+    if (!background) {
+      this.folders.set([]);
+      this.loadingFolders.set(true);
+    }
     this.folderError.set(null);
 
     const folder = this.currentFolder();
@@ -229,7 +274,7 @@ export class DashboardComponent {
       ? this.folderService.getChildFolders(folder.id)
       : this.folderService.getAllFolders();
 
-    request$.subscribe({
+    this.folderRequest = request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (folders: any) => {
         // Root has no dedicated "children" endpoint, so getAllFolders() is
         // filtered down to top-level folders client-side.
@@ -238,6 +283,7 @@ export class DashboardComponent {
       },
       error: (error: any) => {
         console.error('Failed to load folders:', error);
+        this.folders.set([]);
         this.loadingFolders.set(false);
         this.folderError.set('Unable to load folders.');
       },
@@ -246,7 +292,11 @@ export class DashboardComponent {
 
   loadMedia(background = false): void {
     this.mediaRequest?.unsubscribe();
-    if (!background) this.loadingMedia.set(true);
+    if (!background) {
+      this.selection.clear();
+      this.media.set([]);
+      this.loadingMedia.set(true);
+    }
     this.mediaError.set(null);
 
     const folder = this.currentFolder();
@@ -269,6 +319,12 @@ export class DashboardComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (response) => {
+          const last = Math.max(0, response.totalPages - 1);
+          if (this.currentPage() > last && !response.content.length) {
+            this.currentPage.set(last);
+            this.loadMedia(true);
+            return;
+          }
           this.media.set(response.content);
           this.totalPages.set(response.totalPages);
           this.totalElements.set(response.totalElements);
@@ -276,6 +332,7 @@ export class DashboardComponent {
         },
         error: (error) => {
           console.error('Failed to load files:', error);
+          this.media.set([]);
           this.loadingMedia.set(false);
           this.mediaError.set('Unable to load files.');
         },
