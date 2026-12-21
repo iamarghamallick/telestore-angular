@@ -1,0 +1,79 @@
+button,
+a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 0.5rem;
+  min-width: 2.25rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+button:not(:disabled):hover,
+a:hover {
+  background: rgb(255 255 255 / 14%);
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #a5b4fc;
+  outline-offset: 2px;
+}
+
+.controls,
+a,
+.retry {
+  background: #1e293b;
+  border: 1px solid rgb(255 255 255 / 12%);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 16%);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  padding: 0.125rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.retry {
+  margin-top: 1rem;
+  padding: 0 1rem;
+}
+
+@media (min-width: 40rem) {
+  button {
+    min-width: 2.5rem;
+  }
+
+  a {
+    padding: 0 1rem;
+  }
+
+  .nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 3rem;
+    width: 3rem;
+    background: #1e293b;
+  }
+
+  .previous {
+    left: 1rem;
+  }
+
+  .next {
+    right: 1rem;
+  }
+}

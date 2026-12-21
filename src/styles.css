@@ -12,3 +12,7 @@ html {
 html.dark {
     color-scheme: dark;
 }
+
+html:has(dialog.file-preview[open]) {
+    overflow: hidden;
+}

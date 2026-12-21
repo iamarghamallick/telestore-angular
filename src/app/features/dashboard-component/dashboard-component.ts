@@ -15,18 +15,38 @@ import {
   heroXMark,
   heroArrowPath,
   heroDocument,
+  heroEye,
+  heroPlayCircle,
   heroPhoto,
   heroFilm,
   heroMusicalNote,
   heroHome,
   heroArrowsRightLeft,
   heroPlus,
+  heroListBullet,
+  heroSquares2x2,
+  heroCheck,
 } from '@ng-icons/heroicons/outline';
 
 import { FolderService } from '../../core/services/folder-service';
 import { MediaService } from '../../core/services/media-service';
 import { Folder } from '../../shared/models/folder';
 import { Media, MediaSortField, MediaType, SortDirection } from '../../shared/models/media';
+import { FilePreview } from './file-preview/file-preview';
+import { previewIcons, previewKind, PreviewSelection } from './file-preview/preview-file';
+import { FileThumbnail } from './file-thumbnail/file-thumbnail';
+import { ThumbnailService } from './file-thumbnail/thumbnail-service';
+
+type DriveView = 'list' | 'grid';
+const viewKey = 'telestore.driveView';
+
+function savedView(): DriveView {
+  try {
+    return localStorage.getItem(viewKey) === 'grid' ? 'grid' : 'list';
+  } catch {
+    return 'list';
+  }
+}
 
 /** A single entry rendered in the rename/delete modals — either a folder or a file. */
 type DashboardItem =
@@ -35,8 +55,9 @@ type DashboardItem =
 
 @Component({
   selector: 'app-dashboard-component',
-  imports: [DecimalPipe, DatePipe, NgIcon],
+  imports: [DecimalPipe, DatePipe, NgIcon, FilePreview, FileThumbnail],
   providers: [
+    ThumbnailService,
     provideIcons({
       heroArrowDownTray,
       heroArrowUpTray,
@@ -50,12 +71,17 @@ type DashboardItem =
       heroXMark,
       heroArrowPath,
       heroDocument,
+      heroEye,
+      heroPlayCircle,
       heroPhoto,
       heroFilm,
       heroMusicalNote,
       heroHome,
       heroArrowsRightLeft,
       heroPlus,
+      heroListBullet,
+      heroSquares2x2,
+      heroCheck,
     }),
   ],
   templateUrl: './dashboard-component.html',
@@ -65,6 +91,11 @@ export class DashboardComponent {
   private mediaService = inject(MediaService);
 
   readonly MediaType = MediaType;
+  readonly view = signal<DriveView>(savedView());
+  readonly viewOptions = [
+    { value: 'list', label: 'List view', icon: 'heroListBullet' },
+    { value: 'grid', label: 'Grid view', icon: 'heroSquares2x2' },
+  ] as const;
   readonly mediaTypeOptions = Object.values(MediaType);
   readonly sortOptions: { value: MediaSortField; label: string }[] = [
     { value: 'createdAt', label: 'Date' },
@@ -124,6 +155,10 @@ export class DashboardComponent {
   // ----- Per-item "..." menu -----
   openMenuId = signal<string | null>(null);
 
+  readonly previewKind = previewKind;
+  readonly previewIcons = previewIcons;
+  readonly preview = signal<PreviewSelection | null>(null);
+
   // ----- Rename modal (folder or file) -----
   renameTarget = signal<DashboardItem | null>(null);
   renameValue = signal('');
@@ -151,6 +186,16 @@ export class DashboardComponent {
   ngOnInit(): void {
     this.loadAllFolders();
     this.loadCurrentFolder();
+  }
+
+  setView(view: DriveView): void {
+    this.closeAllMenus();
+    this.view.set(view);
+    try {
+      localStorage.setItem(viewKey, view);
+    } catch {
+      // The current view still works when storage is unavailable.
+    }
   }
 
   // ===================== Loading =====================
@@ -428,6 +473,14 @@ export class DashboardComponent {
     this.showNewMenu.set(false);
   }
 
+  openPreview(file: Media): void {
+    this.closeAllMenus();
+    // Keep the current page and sort order stable while the viewer is open.
+    const files = this.media().filter(previewKind);
+    const index = files.findIndex((item) => item.id === file.id);
+    if (index >= 0) this.preview.set({ files, index });
+  }
+
   // ===================== Download =====================
 
   downloadFile(file: Media): void {
@@ -663,6 +716,12 @@ export class DashboardComponent {
   }
 
   // ===================== Template helpers =====================
+
+  fileSize(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 ** 2) return `${Math.round(bytes / 1024)} KB`;
+    return `${+(bytes / 1024 ** 2).toFixed(1)} MB`;
+  }
 
   iconFor(type: MediaType): string {
     switch (type) {

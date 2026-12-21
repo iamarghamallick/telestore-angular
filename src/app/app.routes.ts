@@ -1,7 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard, loginGuard } from './core/guards/auth-guard';
 import { LoginComponent } from './features/login-component/login-component';
-import { DashboardComponent } from './features/dashboard-component/dashboard-component';
 import { HomeComponent } from './features/home-component/home-component';
 import { RegisterComponent } from './features/register-component/register-component';
 import { OauthSuccessComponent } from './features/oauth-success-component/oauth-success-component';
@@ -39,7 +38,8 @@ export const routes: Routes = [
     {
         path: 'drive/my-drive',
         pathMatch: 'full',
-        component: DashboardComponent,
+        loadComponent: () => import('./features/dashboard-component/dashboard-component')
+            .then((component) => component.DashboardComponent),
         canActivate: [authGuard],
     },
     {

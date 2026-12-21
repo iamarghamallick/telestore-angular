@@ -1,0 +1,245 @@
+<dialog
+  #dialog
+  class="file-preview fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none flex-col overflow-hidden bg-slate-950/95 p-0 text-white open:flex backdrop:bg-black/60"
+  aria-labelledby="preview-title"
+  (close)="closed.emit()"
+  (document:keydown)="onKey($event)"
+>
+  <header
+    class="flex shrink-0 items-center gap-2 border-b border-white/10 bg-slate-900/90 p-2 sm:gap-4 sm:px-5 sm:py-3"
+  >
+    <button
+      type="button"
+      (click)="dialog.close()"
+      title="Close preview (Esc)"
+      aria-label="Close preview"
+      autofocus
+    >
+      <ng-icon name="heroXMark" size="22" />
+    </button>
+    @if (kind() === 'pdf') {
+      <span class="hidden rounded bg-rose-500 px-1.5 py-1 text-xs font-bold sm:block">PDF</span>
+    } @else {
+      <span class="hidden shrink-0 text-indigo-300 sm:flex">
+        <ng-icon [name]="icons[kind()]" size="24" />
+      </span>
+    }
+    <div class="min-w-0 flex-1" aria-live="polite">
+      <h2
+        id="preview-title"
+        class="truncate text-sm font-medium sm:text-base"
+        [title]="file().filename"
+      >
+        {{ file().filename }}
+      </h2>
+      <p class="truncate text-xs text-slate-400">
+        @if (selection().files.length > 1) {
+          {{ index() + 1 }} of {{ selection().files.length }} ·
+        }
+        {{ file().size | number }} bytes
+      </p>
+    </div>
+
+    @if (selection().files.length > 1) {
+      <div class="flex items-center">
+        <button
+          type="button"
+          class="nav previous"
+          (click)="changeFile(-1)"
+          [disabled]="index() === 0"
+          aria-label="Previous file"
+          title="Previous file (←)"
+        >
+          <ng-icon name="heroChevronLeft" size="21" />
+        </button>
+        <button
+          type="button"
+          class="nav next"
+          (click)="changeFile(1)"
+          [disabled]="index() + 1 === selection().files.length"
+          aria-label="Next file"
+          title="Next file (→)"
+        >
+          <ng-icon name="heroChevronRight" size="21" />
+        </button>
+      </div>
+    }
+
+    @if (url(); as href) {
+      <a
+        [href]="href"
+        [download]="file().filename"
+        aria-label="Download original"
+        title="Download original"
+      >
+        <ng-icon name="heroArrowDownTray" size="20" />
+        <span class="hidden sm:inline">Download</span>
+      </a>
+    }
+  </header>
+
+  <div class="relative mx-2 my-3 flex min-h-0 flex-1 sm:mx-20 sm:my-5">
+    <div
+      #stage
+      class="flex min-w-0 flex-1 overflow-auto overscroll-contain"
+      (click)="closeOnBackdrop($event)"
+    >
+      @if (error(); as message) {
+        <div class="m-auto max-w-sm px-4 text-center" role="alert">
+          <ng-icon name="heroExclamationTriangle" size="36" class="text-amber-300" />
+          <h3 class="mt-3 text-lg font-semibold">Preview unavailable</h3>
+          <p class="mt-1 text-sm text-slate-300">{{ message }}</p>
+          <button type="button" class="retry" (click)="retry.set(retry() + 1)">
+            <ng-icon name="heroArrowPath" size="16" />
+            Try again
+          </button>
+        </div>
+      } @else {
+        @if (!ready() && !(playable() && url())) {
+          <div
+            class="pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-3 text-sm text-slate-300"
+            role="status"
+          >
+            <span
+              class="size-8 rounded-full border-2 border-white/20 border-t-indigo-400 motion-safe:animate-spin"
+            ></span>
+            Loading preview…
+          </div>
+        }
+        @if (url(); as src) {
+          @if (kind() === 'video') {
+            <video
+              #player
+              controls
+              playsinline
+              preload="auto"
+              [src]="src"
+              [attr.aria-label]="file().filename"
+              class="m-auto max-h-full w-full rounded-lg bg-black object-contain shadow-xl"
+              (error)="
+                error.set(
+                  'This browser could not play the video. Download it to try another player.'
+                )
+              "
+            ></video>
+          } @else if (kind() === 'audio') {
+            <div
+              class="m-auto flex w-full max-w-md flex-col items-center gap-5 rounded-3xl border border-white/10 bg-slate-900 p-5 shadow-2xl sm:p-8"
+            >
+              <div
+                class="grid size-28 place-items-center rounded-2xl bg-linear-to-br from-indigo-500 to-violet-700 text-white shadow-lg sm:size-36"
+              >
+                <ng-icon name="heroMusicalNote" size="56" />
+              </div>
+              <p
+                class="w-full truncate text-center text-base font-semibold"
+                [title]="file().filename"
+              >
+                {{ file().filename }}
+              </p>
+              <audio
+                #player
+                controls
+                preload="metadata"
+                [src]="src"
+                [attr.aria-label]="file().filename"
+                class="w-full scheme-dark"
+                (error)="
+                  error.set(
+                    'This browser could not play the audio. Download it to try another player.'
+                  )
+                "
+              ></audio>
+            </div>
+          } @else if (kind() === 'pdf') {
+            <canvas
+              #canvas
+              role="img"
+              [attr.aria-label]="file().filename + ', page ' + pageNumber()"
+              class="m-auto h-auto shrink-0 bg-white shadow-xl"
+              [style.width.px]="width()"
+              [class.invisible]="!ready()"
+            ></canvas>
+          } @else {
+            <img
+              #image
+              [src]="src"
+              [alt]="file().filename"
+              draggable="false"
+              class="m-auto h-auto max-w-none shrink-0 select-none"
+              [style.width.px]="width()"
+              [class.invisible]="!ready()"
+              (load)="imageLoaded(image)"
+              (error)="error.set('Could not display this image.')"
+              (dblclick)="zoom.set(zoom() === null ? scale() * 2 : null)"
+            />
+          }
+        }
+      }
+    </div>
+  </div>
+
+  <footer
+    [hidden]="playable()"
+    class="flex shrink-0 flex-wrap items-center justify-center gap-2 px-1 pb-4 sm:gap-3 sm:pb-6"
+  >
+    @if (pdf(); as document) {
+      <div class="controls" role="group" aria-label="PDF pages">
+        <button
+          type="button"
+          (click)="changePage(-1)"
+          [disabled]="pageNumber() === 1"
+          title="Previous page (Page Up)"
+          aria-label="Previous page"
+        >
+          <ng-icon name="heroChevronUp" size="18" />
+        </button>
+        <span class="px-1" aria-live="polite">{{ pageNumber() }} / {{ document.numPages }}</span>
+        <button
+          type="button"
+          (click)="changePage(1)"
+          [disabled]="pageNumber() === document.numPages"
+          title="Next page (Page Down)"
+          aria-label="Next page"
+        >
+          <ng-icon name="heroChevronDown" size="18" />
+        </button>
+      </div>
+    }
+    @if (!error() && !playable()) {
+      <div class="controls" role="group" aria-label="Zoom">
+        <button
+          type="button"
+          (click)="changeZoom(-1)"
+          [disabled]="!ready() || scale() <= 0.05"
+          title="Zoom out (-)"
+          aria-label="Zoom out"
+        >
+          <ng-icon name="heroMinus" size="18" />
+        </button>
+        <span class="w-12 text-center" aria-live="polite"
+          >{{ scale() * 100 | number: '1.0-0' }}%</span
+        >
+        <button
+          type="button"
+          (click)="changeZoom(1)"
+          [disabled]="!ready() || scale() >= 8"
+          title="Zoom in (+)"
+          aria-label="Zoom in"
+        >
+          <ng-icon name="heroPlus" size="18" />
+        </button>
+        <span class="mx-1 h-5 w-px bg-white/15"></span>
+        <button
+          type="button"
+          (click)="zoom.set(null)"
+          [disabled]="!ready()"
+          title="Fit to screen (0)"
+          aria-label="Fit to screen"
+        >
+          <ng-icon name="heroArrowsPointingOut" size="18" />
+        </button>
+      </div>
+    }
+  </footer>
+</dialog>
