@@ -32,6 +32,7 @@ import {
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { EMPTY, from, switchMap } from 'rxjs';
 import { MediaService } from '../../../core/services/media-service';
+import type { Media } from '../../../shared/models/media';
 import { openPdf, renderPage } from './pdf-preview';
 import { previewIcons, previewKind, previewMimeType, PreviewSelection } from './preview-file';
 
@@ -67,6 +68,7 @@ interface Size {
 export class FilePreview {
   readonly selection = input.required<PreviewSelection>();
   readonly closed = output<void>();
+  readonly fileChanged = output<Media>();
   protected readonly index = linkedSignal(() => this.selection().index);
   protected readonly file = computed(() => this.selection().files[this.index()]);
   protected readonly kind = computed(() => previewKind(this.file())!);
@@ -213,7 +215,10 @@ export class FilePreview {
 
   protected changeFile(delta: number): void {
     const next = this.index() + delta;
-    if (this.selection().files[next]) this.index.set(next);
+    const file = this.selection().files[next];
+    if (!file) return;
+    this.index.set(next);
+    this.fileChanged.emit(file);
   }
 
   protected changePage(delta: number): void {

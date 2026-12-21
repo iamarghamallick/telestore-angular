@@ -1,161 +1,159 @@
 @let grid = view() === 'grid';
 @let checkbox = 'size-4 shrink-0 cursor-pointer accent-indigo-600 scheme-light dark:scheme-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500';
 <app-file-upload #uploader [folder]="currentFolder()"
-    [disabled]="modalOpen() || !!bulk.action()" />
-@let columns = 'grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 sm:gap-4';
+    [disabled]="navigationOpen() || modalOpen() || !!bulk.action() || (!!folderId() && !currentFolder())" />
+@let columns = 'grid grid-cols-1 gap-3 min-[22.5rem]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 sm:gap-4';
 @let rows = 'divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900';
+@let filterStyle = 'h-9 min-w-0 cursor-pointer rounded-lg border border-slate-200 bg-white px-1.5 min-[24rem]:px-2.5 text-sm text-slate-700 outline-none hover:border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:focus:ring-indigo-900';
 
-<div class="min-h-[calc(100vh-4rem)] bg-slate-50 transition-colors duration-200 dark:bg-slate-950"
-    (click)="closeAllMenus()">
+<header class="relative z-30 flex h-16 shrink-0 items-center gap-2 px-2 sm:h-[4.75rem] sm:gap-4 sm:pr-2 sm:pl-0" (click)="closeAllMenus()">
+    <ng-content select="[driveMenu]" />
+    @if (!unavailable()) {
+    <div class="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-slate-200/70 px-3 transition focus-within:bg-white focus-within:shadow-md focus-within:ring-1 focus-within:ring-indigo-200 sm:h-12 sm:max-w-2xl sm:gap-3 sm:px-5 dark:bg-slate-800 dark:focus-within:bg-slate-900 dark:focus-within:ring-indigo-800">
+        <ng-icon name="heroMagnifyingGlass" size="20" class="shrink-0 text-slate-500 dark:text-slate-300"></ng-icon>
+        <input type="text" aria-label="Search files" placeholder="Search files" [value]="searchQuery()"
+            (input)="onSearchChange($any($event.target).value)"
+            class="min-w-0 flex-1 bg-transparent text-base text-slate-900 outline-none placeholder:text-slate-500 dark:text-white dark:placeholder:text-slate-400" />
+        @if (searchQuery()) {
+        <button type="button" aria-label="Clear search" (click)="onSearchChange('')" class="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-slate-200 dark:hover:bg-slate-700">
+            <ng-icon name="heroXMark" size="17" />
+        </button>
+        }
+    </div>
+    } @else {
+    <span class="text-lg font-semibold tracking-tight lg:hidden">TeleStore</span>
+    }
+    <ng-content select="[driveAccount]" />
+</header>
 
-    <!-- Top bar: breadcrumbs + search + new button -->
-    <div
-        class="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
-        <div class="mx-auto max-w-6xl px-4 py-4 sm:px-6">
-
-            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-
-                <!-- Breadcrumbs -->
-                <nav class="flex min-w-0 items-center gap-1 text-sm">
-
-                    <button type="button" (click)="goToRoot()"
-                        class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
-                        [class.text-slate-900]="trail().length === 0" [class.text-slate-500]="trail().length > 0"
-                        [class.dark:text-white]="trail().length === 0" [class.dark:text-slate-400]="trail().length > 0">
-                        <ng-icon name="heroHome" size="16"></ng-icon>
-                        My Drive
-                    </button>
-
-                    @for (crumb of trail(); track crumb.id; let i = $index; let last = $last) {
-                    <ng-icon name="heroChevronRight" size="14"
-                        class="shrink-0 text-slate-300 dark:text-slate-600"></ng-icon>
-
-                    @if (last) {
-                    <span class="truncate rounded-md px-2 py-1 font-medium text-slate-900 dark:text-white">
-                        {{ crumb.name }}
-                    </span>
-                    } @else {
-                    <button type="button" (click)="goToBreadcrumb(i)"
-                        class="max-w-40 shrink-0 cursor-pointer truncate rounded-md px-2 py-1 font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">
-                        {{ crumb.name }}
-                    </button>
+<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white sm:rounded-3xl dark:bg-slate-900" (click)="closeAllMenus()">
+    <div class="sticky top-0 z-20 bg-white px-4 pt-4 pb-3 sm:px-6 sm:pt-5 lg:px-7 dark:bg-slate-900">
+        <div class="flex items-center gap-2 sm:gap-4">
+            @if (currentFolder()) {
+            <nav aria-label="Folder path" class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap text-sm sm:text-base">
+                <button type="button" (click)="goToRoot()" class="cursor-pointer rounded-lg p-1.5 font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">My Drive</button>
+                @for (crumb of trail(); track crumb.id; let i = $index; let last = $last) {
+                <ng-icon name="heroChevronRight" size="15" class="shrink-0 text-slate-400"></ng-icon>
+                @if (last) {
+                <h1 class="max-w-64 shrink-0 truncate px-1 text-lg font-semibold" [title]="crumb.name">{{ crumb.name }}</h1>
+                } @else {
+                <button type="button" (click)="goToBreadcrumb(i)" [title]="crumb.name"
+                    class="max-w-32 shrink-0 cursor-pointer truncate rounded-lg p-1.5 font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">{{ crumb.name }}</button>
+                }
+                }
+            </nav>
+            } @else {
+            <h1 class="text-xl font-semibold tracking-tight sm:text-2xl">{{ title() }}</h1>
+            }
+            @if (!unavailable()) {
+            <div role="group" aria-label="Drive layout"
+                class="ml-auto flex shrink-0 divide-x divide-slate-200 overflow-hidden rounded-full border border-slate-200 dark:divide-slate-600 dark:border-slate-600">
+                @for (option of viewOptions; track option.value) {
+                <button type="button" (click)="setView(option.value)" [attr.aria-label]="option.label"
+                    [title]="option.label" [attr.aria-pressed]="view() === option.value"
+                    class="flex h-9 w-10 cursor-pointer items-center justify-center gap-1 text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 aria-pressed:bg-indigo-100 aria-pressed:text-indigo-700 sm:w-14 dark:text-slate-300 dark:hover:bg-slate-800 dark:aria-pressed:bg-indigo-500/30 dark:aria-pressed:text-indigo-200">
+                    @if (view() === option.value) {
+                    <span class="hidden sm:flex"><ng-icon name="heroCheck" size="14"></ng-icon></span>
                     }
-                    }
-
-                </nav>
-
-                <div role="group" aria-label="Drive layout"
-                    class="ml-auto flex shrink-0 divide-x divide-slate-300 overflow-hidden rounded-full border border-slate-300 dark:divide-slate-600 dark:border-slate-600">
-                    @for (option of viewOptions; track option.value) {
-                    <button type="button" (click)="setView(option.value)"
-                        [attr.aria-label]="option.label" [title]="option.label"
-                        [attr.aria-pressed]="view() === option.value"
-                        class="flex h-9 w-10 cursor-pointer items-center justify-center gap-1 text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 aria-pressed:bg-indigo-100 aria-pressed:text-indigo-700 sm:w-14 dark:text-slate-300 dark:hover:bg-slate-800 dark:aria-pressed:bg-indigo-500/30 dark:aria-pressed:text-indigo-200">
-                        @if (view() === option.value) {
-                        <span class="hidden sm:flex"><ng-icon name="heroCheck" size="14"></ng-icon></span>
-                        }
-                        <ng-icon [name]="option.icon" size="19"></ng-icon>
-                    </button>
-                    }
-                </div>
-
-                <!-- New button -->
-                <div class="relative shrink-0" (click)="$event.stopPropagation()">
-
-                    <button type="button" (click)="toggleNewMenu()"
-                        class="flex cursor-pointer items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600">
-                        <ng-icon name="heroPlus" size="16"></ng-icon>
-                        New
-                    </button>
-
-                    @if (showNewMenu()) {
-                    <div
-                        class="absolute right-0 z-30 mt-2 w-48 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
-
-                        <button type="button" (click)="openCreateFolderFromMenu()"
-                            class="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">
-                            <ng-icon name="heroFolderPlus" size="17" class="text-slate-400"></ng-icon>
-                            New folder
-                        </button>
-
-                        <button type="button" (click)="closeAllMenus(); uploader.browse()"
-                            class="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">
-                            <ng-icon name="heroArrowUpTray" size="17" class="text-slate-400"></ng-icon>
-                            Upload files
-                        </button>
-
-                    </div>
-                    }
-
-                </div>
-
-            </div>
-
-            <app-selection-toolbar #bulk [selection]="selection" (changed)="refreshAfterBulk()" />
-
-            <!-- Search / filter / sort -->
-            @if (!selection.count()) {
-            <div class="mt-4 flex flex-wrap items-center gap-2">
-
-                <div class="relative min-w-55 flex-1 max-sm:order-first max-sm:basis-[calc(100%_-_3.5rem)]">
-                    <ng-icon name="heroMagnifyingGlass" size="16"
-                        class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></ng-icon>
-                    <input type="text" placeholder="Search files" [value]="searchQuery()"
-                        (input)="onSearchChange($any($event.target).value)"
-                        class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:ring-indigo-500/20" />
-                </div>
-
-                <select [value]="typeFilter()" (change)="onTypeFilterChange($any($event.target).value)"
-                    aria-label="Filter by type"
-                    class="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:focus:border-indigo-400 dark:focus:ring-indigo-500/20">
-                    <option value="">All types</option>
-                    @for (type of mediaTypeOptions; track type) {
-                    <option [value]="type">{{ type }}</option>
-                    }
-                </select>
-
-                <select [value]="sortBy()" (change)="onSortByChange($any($event.target).value)"
-                    aria-label="Sort files"
-                    class="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:focus:border-indigo-400 dark:focus:ring-indigo-500/20">
-                    @for (opt of sortOptions; track opt.value) {
-                    <option [value]="opt.value">Sort: {{ opt.label }}</option>
-                    }
-                </select>
-
-                <button type="button" (click)="toggleSortDir()"
-                    [title]="sortDir() === 'asc' ? 'Ascending' : 'Descending'"
-                    class="flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400 dark:hover:bg-slate-800">
-                    <ng-icon name="heroArrowsRightLeft" size="16"
-                        [style.transform]="sortDir() === 'asc' ? 'rotate(90deg)' : 'rotate(-90deg)'"></ng-icon>
-                </button>
-
-                @if (hasActiveFilters()) {
-                <button type="button" (click)="clearFilters()"
-                    class="flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-500/10">
-                    <ng-icon name="heroXMark" size="15"></ng-icon>
-                    Clear
+                    <ng-icon [name]="option.icon" size="19"></ng-icon>
                 </button>
                 }
-
-                <button type="button" (click)="loadCurrentFolder()"
-                    class="ml-auto flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-2 text-sm text-slate-400 hover:bg-slate-100 hover:text-slate-600 max-sm:order-first dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                    title="Refresh">
-                    <ng-icon name="heroArrowPath" size="16"></ng-icon>
-                </button>
-
             </div>
             }
-
         </div>
+
+        <app-selection-toolbar #bulk [selection]="selection" (changed)="refreshAfterBulk()" />
+        @if (!selection.count() && !unavailable()) {
+        <div class="mt-4 flex flex-wrap items-center gap-1 min-[24rem]:gap-2">
+            <select [value]="typeFilter()" (change)="onTypeFilterChange($any($event.target).value)"
+                aria-label="Filter by type" [class]="filterStyle">
+                <option value="">All types</option>
+                @for (type of mediaTypeOptions; track type) {
+                <option [value]="type">{{ type.charAt(0) + type.slice(1).toLowerCase() }}</option>
+                }
+            </select>
+            @if (section() !== 'recent') {
+            <select (change)="onSortByChange($any($event.target).value)"
+                aria-label="Sort files" title="Sort files by" [class]="filterStyle">
+                @for (opt of sortOptions; track opt.value) {
+                <option [value]="opt.value" [selected]="sortBy() === opt.value">{{ opt.label }}</option>
+                }
+            </select>
+            <button type="button" (click)="toggleSortDir()" [class]="filterStyle" class="grid w-9 place-items-center"
+                [title]="sortDir() === 'asc' ? 'Ascending' : 'Descending'" [attr.aria-label]="sortDir() === 'asc' ? 'Ascending' : 'Descending'">
+                <ng-icon name="heroArrowsRightLeft" size="16" [style.transform]="sortDir() === 'asc' ? 'rotate(90deg)' : 'rotate(-90deg)'"></ng-icon>
+            </button>
+            }
+            @if (hasActiveFilters()) {
+            <button type="button" (click)="clearFilters()" class="flex cursor-pointer items-center gap-1 rounded-lg p-2 text-sm font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/10">
+                <ng-icon name="heroXMark" size="16" />Clear
+            </button>
+            }
+            <button type="button" (click)="loadCurrentFolder()" aria-label="Refresh" title="Refresh"
+                class="ml-auto grid size-9 cursor-pointer place-items-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">
+                <ng-icon name="heroArrowPath" size="18"></ng-icon>
+            </button>
+        </div>
+        }
     </div>
 
-    <!-- Main -->
-    <main class="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <main class="px-4 pt-3 pb-24 sm:px-6 lg:px-7">
+        @if (unavailable()) {
+        <section class="mx-auto flex min-h-[50dvh] max-w-sm flex-col items-center justify-center gap-3 text-center">
+            <div class="mb-2 grid size-20 place-items-center rounded-3xl bg-indigo-50 text-indigo-500 dark:bg-indigo-500/15 dark:text-indigo-300">
+                <ng-icon [name]="section() === 'trash' ? 'heroTrash' : 'heroUsers'" size="38" />
+            </div>
+            @if (section() === 'trash') {
+            <h2 class="text-lg font-semibold">Deleted items can’t be recovered</h2>
+            <p class="text-sm leading-6 text-slate-500 dark:text-slate-400">TeleStore currently deletes files and folders permanently. There are no saved copies to restore here.</p>
+            } @else {
+            <h2 class="text-lg font-semibold">Sharing isn’t available yet</h2>
+            <p class="text-sm leading-6 text-slate-500 dark:text-slate-400">TeleStore doesn’t currently support sharing files or folders between accounts.</p>
+            }
+            <button type="button" (click)="goToRoot()" class="mt-2 cursor-pointer rounded-full bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">Go to My Drive</button>
+        </section>
+        } @else {
+        @if (section() === 'storage') {
+        <section class="mb-7 rounded-2xl bg-slate-50 p-5 dark:bg-slate-800/70" aria-label="Storage usage">
+            @if (usageError()) {
+            <p class="text-sm" role="alert">Storage usage could not be calculated. Refresh to try again.</p>
+            } @else if (usage(); as stats) {
+            <h2 class="text-lg font-semibold">{{ fileSize(stats.bytes) }} used</h2>
+            <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ stats.count }} {{ stats.count === 1 ? 'file' : 'files' }} across My Drive</p>
+            <div class="my-4 flex h-3 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" aria-hidden="true">
+                @for (group of stats.categories; track group.type) {
+                <span [class]="group.color" [style.width.%]="stats.bytes ? group.bytes / stats.bytes * 100 : 0"></span>
+                }
+            </div>
+            <ul class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
+                @for (group of stats.categories; track group.type) {
+                <li class="flex items-start gap-2 text-sm">
+                    <span class="mt-1.5 size-2.5 shrink-0 rounded-full" [class]="group.color"></span>
+                    <div>{{ group.name }}<span class="block text-slate-500 dark:text-slate-400">{{ fileSize(group.bytes) }}</span></div>
+                </li>
+                }
+            </ul>
+            } @else {
+            <p class="text-sm" role="status">Calculating storage usage…</p>
+            }
+        </section>
+        }
+        @if (personal()) {
+        <p class="mb-5 text-sm text-slate-500 dark:text-slate-400">
+            {{ section() === 'recent' ? 'Files and folders you’ve opened in this browser.' : 'Your favorites in this browser.' }}
+        </p>
+        }
+        @if (section() !== 'storage' && (folders().length || loadingFolders() || folderError())) {
 
         <!-- Folders -->
         <section class="mb-8">
 
-            <h2 class="mb-3 text-sm font-semibold text-slate-500 dark:text-slate-400">Folders</h2>
+            <div class="mb-3 flex items-center justify-between gap-2">
+                <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ section() === 'home' ? 'Quick access' : 'Folders' }}</h2>
+                @if (section() === 'home') {
+                <button type="button" (click)="goToRoot()" class="cursor-pointer text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-300">View My Drive</button>
+                }
+            </div>
 
             @if (loadingFolders()) {
             <div class="flex items-center gap-2 py-4 text-sm text-slate-400">
@@ -190,6 +188,9 @@
                         class="min-w-0 flex-1 cursor-pointer truncate text-left text-sm font-medium text-slate-800 after:absolute after:inset-0 dark:text-slate-200">
                         {{ folder.name }}
                     </button>
+                    @if (library.starred(folder)) {
+                    <ng-icon name="heroStar" size="16" class="shrink-0 text-amber-500" title="Starred" />
+                    }
 
                     <div class="relative shrink-0" (click)="$event.stopPropagation()">
 
@@ -204,6 +205,11 @@
                         <div
                             class="absolute right-0 z-30 mt-1 w-36 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg sm:w-40 dark:border-slate-700 dark:bg-slate-900">
 
+                            <button type="button" (click)="toggleStar(folder)"
+                                class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
+                                <ng-icon name="heroStar" size="16" class="text-amber-500" />
+                                {{ library.starred(folder) ? 'Unstar' : 'Star' }}
+                            </button>
                             <button type="button" (click)="openRenameFolder(folder)"
                                 class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">
                                 <ng-icon name="heroPencilSquare" size="16" class="text-slate-400"></ng-icon>
@@ -237,11 +243,13 @@
 
         </section>
 
+        }
+
         <!-- Files -->
         <section>
 
             <div class="mb-3 flex items-baseline justify-between">
-                <h2 class="text-sm font-semibold text-slate-500 dark:text-slate-400">Files</h2>
+                <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ section() === 'home' && sortBy() === 'createdAt' && sortDir() === 'desc' ? 'Latest uploads' : 'Files' }}</h2>
                 <span class="text-xs text-slate-400 dark:text-slate-500">{{ totalElements() }} total</span>
             </div>
 
@@ -258,12 +266,21 @@
                 class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-400">
                 {{ error }}
             </div>
+            } @else if (media().length === 0 && !hasActiveFilters() && personal()) {
+            <div class="flex flex-col items-center rounded-2xl bg-slate-50 px-6 py-12 text-center dark:bg-slate-800/60">
+                <ng-icon [name]="section() === 'starred' ? 'heroStar' : 'heroClock'" size="36" class="text-indigo-400" />
+                <h3 class="mt-3 text-base font-semibold">{{ section() === 'starred' ? 'No starred files yet' : 'No recent files yet' }}</h3>
+                <p class="mt-1 max-w-xs text-sm text-slate-500 dark:text-slate-400">
+                    {{ section() === 'starred' ? 'Choose Star from a file or folder menu to keep it here.' : 'Preview or download a file to find it here later.' }}
+                </p>
+                <button type="button" (click)="goToRoot()" class="mt-4 cursor-pointer text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-300">Go to My Drive</button>
+            </div>
             } @else if (media().length === 0 && !hasActiveFilters()) {
             <div
                 class="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center dark:border-slate-700 dark:bg-slate-900">
                 <ng-icon name="heroFolder" size="32" class="mx-auto text-slate-300 dark:text-slate-600"></ng-icon>
                 <h3 class="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
-                    {{ folders().length ? 'No files here yet' : 'This folder is empty' }}
+                    {{ folders().length || !currentFolder() ? 'No files here yet' : 'This folder is empty' }}
                 </h3>
                 <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
                     Drop files here or
@@ -316,6 +333,9 @@
                             }
                             <span class="truncate text-sm font-medium text-slate-800 dark:text-slate-100"
                                 [title]="file.filename">{{ file.filename }}</span>
+                            @if (library.starred(file)) {
+                            <ng-icon name="heroStar" size="15" class="shrink-0 text-amber-500" title="Starred" />
+                            }
                         </div>
 
                         <div class="pointer-events-none col-span-2 row-start-2 my-1 flex aspect-[8/5] w-full items-center justify-center overflow-hidden rounded-xl bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
@@ -356,11 +376,14 @@
                             </div>
 
                             <div class="min-w-0 flex-1">
-                                <p class="truncate text-sm font-medium text-slate-800 dark:text-slate-200">
-                                    {{ file.filename }}
+                                <p class="flex items-center gap-1.5 text-sm font-medium text-slate-800 dark:text-slate-200">
+                                    <span class="truncate" [title]="file.filename">{{ file.filename }}</span>
+                                    @if (library.starred(file)) {
+                                    <ng-icon name="heroStar" size="15" class="shrink-0 text-amber-500" title="Starred" />
+                                    }
                                 </p>
                                 <p class="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-                                    {{ file.extension || file.mediaType }} · {{ file.size | number }} bytes
+                                    {{ file.extension || file.mediaType }} · {{ fileSize(file.size) }}
                                 </p>
                             </div>
 
@@ -412,6 +435,11 @@
                                 </button>
                                 }
 
+                                <button type="button" (click)="toggleStar(file)"
+                                    class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
+                                    <ng-icon name="heroStar" size="16" class="text-amber-500" />
+                                    {{ library.starred(file) ? 'Unstar' : 'Star' }}
+                                </button>
                                 <button type="button" (click)="openRenameMedia(file)"
                                     class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">
                                     <ng-icon name="heroPencilSquare" size="16" class="text-slate-400"></ng-icon>
@@ -465,13 +493,14 @@
 
         </section>
 
+        }
     </main>
 
 </div>
 
 
 @if (preview(); as selection) {
-<app-file-preview [selection]="selection" (closed)="preview.set(null)" />
+<app-file-preview [selection]="selection" (fileChanged)="library.record($event)" (closed)="preview.set(null)" />
 }
 
 <!-- ===================== Create folder modal ===================== -->

@@ -1,0 +1,196 @@
+@let iconButton =
+  'grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-slate-600 hover:bg-slate-200/70 focus-visible:outline-indigo-500 dark:text-slate-300 dark:hover:bg-slate-800';
+@let menuButton =
+  'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800';
+@let popup =
+  'absolute top-full z-40 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/10 dark:border-slate-700 dark:bg-slate-900';
+
+<ng-template #brand>
+  <a
+    routerLink="/"
+    aria-label="TeleStore"
+    class="flex items-center gap-2.5 text-xl font-bold tracking-tight"
+  >
+    <img src="/icons/icon-72x72.png" width="36" height="36" alt="" />
+    TeleStore
+  </a>
+</ng-template>
+
+<ng-template #navigation>
+  <nav aria-label="Drive navigation" class="space-y-1">
+    @for (link of sections; track link.id) {
+      @if (link.id === 'shared' || link.id === 'storage') {
+        <div class="mx-4 my-4 border-t border-slate-200 dark:border-slate-800"></div>
+      }
+      <a
+        [routerLink]="['/drive', link.id]"
+        (click)="closeNavigation()"
+        [attr.aria-current]="section().id === link.id ? 'page' : null"
+        class="flex h-11 items-center gap-3.5 rounded-full px-4 text-sm transition-colors"
+        [class]="
+          section().id === link.id
+            ? 'bg-indigo-100 font-semibold text-indigo-800 dark:bg-indigo-500/25 dark:text-indigo-200'
+            : 'font-medium text-slate-600 hover:bg-slate-200/65 dark:text-slate-300 dark:hover:bg-slate-800'
+        "
+      >
+        <ng-icon [name]="link.icon" size="20" />
+        {{ link.name }}
+      </a>
+    }
+  </nav>
+</ng-template>
+
+<ng-template #newMenu>
+  <div class="relative shrink-0">
+    <button
+      type="button"
+      (click)="toggleMenu('new', $event)"
+      [attr.aria-expanded]="menu() === 'new'"
+      aria-label="New"
+      title="New"
+      class="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl bg-indigo-600 px-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 sm:px-4 lg:h-12 lg:px-5 lg:text-base dark:bg-indigo-500 dark:hover:bg-indigo-600"
+    >
+      <ng-icon name="heroPlus" size="21" />
+      <span class="hidden sm:block">New</span>
+      <span class="ml-3 hidden lg:flex"><ng-icon name="heroChevronDown" size="15" /></span>
+    </button>
+    @if (menu() === 'new') {
+      <div [class]="popup" class="right-0 lg:right-auto lg:left-0 lg:max-w-full">
+        <button type="button" [class]="menuButton" (click)="create(true)">
+          <ng-icon name="heroFolderPlus" size="19" /> New folder
+        </button>
+        <button type="button" [class]="menuButton" (click)="create(false)">
+          <ng-icon name="heroArrowUpTray" size="19" /> Upload files
+        </button>
+        @if (section().id !== 'my-drive') {
+          <p class="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
+            New items go to My Drive.
+          </p>
+        }
+      </div>
+    }
+  </div>
+</ng-template>
+
+<div
+  class="flex h-dvh overflow-hidden bg-[#f5f7fc] text-slate-900 dark:bg-slate-950 dark:text-slate-100"
+>
+  <aside class="hidden w-56 shrink-0 flex-col overflow-y-auto px-3 pb-5 lg:flex xl:w-60 xl:px-4">
+    <div class="flex h-[4.75rem] shrink-0 items-center pl-3">
+      <ng-container *ngTemplateOutlet="brand" />
+    </div>
+    <div class="mb-6 pl-2"><ng-container *ngTemplateOutlet="newMenu" /></div>
+    <ng-container *ngTemplateOutlet="navigation" />
+  </aside>
+
+  <dialog
+    #drawer
+    id="drive-drawer"
+    aria-label="Drive menu"
+    (close)="drawerOpen.set(false)"
+    (click)="$event.target === drawer && closeNavigation()"
+    class="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[88vw] overflow-auto rounded-r-3xl bg-white text-slate-900 shadow-xl backdrop:bg-slate-950/40 dark:bg-slate-900 dark:text-white"
+  >
+    <div class="min-h-full px-4 pb-6">
+      <div class="mb-3 flex h-16 items-center justify-between pl-2">
+        <ng-container *ngTemplateOutlet="brand" />
+        <button
+          type="button"
+          autofocus
+          aria-label="Close navigation"
+          [class]="iconButton"
+          (click)="closeNavigation()"
+        >
+          <ng-icon name="heroXMark" size="22" />
+        </button>
+      </div>
+      <ng-container *ngTemplateOutlet="navigation" />
+    </div>
+  </dialog>
+
+  <!-- Only the contents change on navigation. The sidebar and mobile drawer stay mounted. -->
+  @for (key of [section().id + '/' + (folderId() ?? '')]; track key) {
+    <app-dashboard-component
+      class="flex min-w-0 flex-1 flex-col sm:pr-3 sm:pb-3 max-lg:sm:pl-3"
+      [section]="section().id"
+      [folderId]="folderId()"
+      [navigationOpen]="drawerOpen()"
+      (folderRequested)="openFolder($event)"
+    >
+      <button
+        driveMenu
+        type="button"
+        [class]="iconButton"
+        class="lg:hidden"
+        aria-controls="drive-drawer"
+        aria-label="Open navigation"
+        [attr.aria-expanded]="drawerOpen()"
+        (click)="openNavigation()"
+      >
+        <ng-icon name="heroBars3" size="23" />
+      </button>
+      <div driveAccount class="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+        <div class="lg:hidden"><ng-container *ngTemplateOutlet="newMenu" /></div>
+        <button
+          type="button"
+          [class]="iconButton"
+          class="hidden sm:grid"
+          (click)="theme.toggleTheme()"
+          [attr.aria-label]="
+            theme.darkModeSignal() ? 'Switch to light mode' : 'Switch to dark mode'
+          "
+        >
+          <ng-icon [name]="theme.darkModeSignal() ? 'heroSun' : 'heroMoon'" size="21" />
+        </button>
+        <div class="relative">
+          <button
+            type="button"
+            aria-label="Account menu"
+            [attr.aria-expanded]="menu() === 'account'"
+            class="grid size-10 cursor-pointer place-items-center rounded-full bg-indigo-100 font-semibold text-indigo-800 ring-2 ring-white hover:ring-indigo-300 dark:bg-indigo-900 dark:text-indigo-100 dark:ring-slate-800"
+            (click)="toggleMenu('account', $event)"
+          >
+            @if (profile()?.name; as name) {
+              {{ name.charAt(0).toUpperCase() }}
+            } @else {
+              <ng-icon name="heroUserCircle" size="23" />
+            }
+          </button>
+          @if (menu() === 'account') {
+            <div [class]="popup" class="right-0">
+              @if (profile(); as person) {
+                <div class="mb-1 border-b border-slate-200 px-3 py-2 dark:border-slate-700">
+                  <p class="truncate text-sm font-semibold">{{ person.name }}</p>
+                  <p class="truncate text-xs text-slate-500 dark:text-slate-400">
+                    {{ person.email }}
+                  </p>
+                </div>
+              }
+              <a routerLink="/profile" [class]="menuButton"
+                ><ng-icon name="heroUserCircle" size="19" />Profile</a
+              >
+              <button
+                type="button"
+                [class]="menuButton"
+                (click)="theme.toggleTheme()"
+                class="sm:hidden"
+              >
+                <ng-icon [name]="theme.darkModeSignal() ? 'heroSun' : 'heroMoon'" size="19" />
+                {{ theme.darkModeSignal() ? 'Light mode' : 'Dark mode' }}
+              </button>
+              <button
+                type="button"
+                [class]="menuButton"
+                (click)="logout()"
+                [disabled]="signingOut()"
+                class="text-red-600 dark:text-red-400"
+              >
+                <ng-icon name="heroArrowRightOnRectangle" size="19" />Logout
+              </button>
+            </div>
+          }
+        </div>
+      </div>
+    </app-dashboard-component>
+  }
+</div>

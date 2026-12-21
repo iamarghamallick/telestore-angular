@@ -1,8 +1,12 @@
-<app-navbar-component />
+@if (!inDrive()) {
+  <app-navbar-component />
+}
 
 <router-outlet />
 
-<app-footer-component />
+@if (!inDrive()) {
+  <app-footer-component />
+}
 
 @defer (when uploads.items().length) {
   <app-upload-manager />

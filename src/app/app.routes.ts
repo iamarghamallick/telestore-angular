@@ -10,6 +10,7 @@ import { ForgotPasswordComponent } from './features/forgot-password-component/fo
 import { ResetPasswordComponent } from './features/reset-password-component/reset-password-component';
 import { ResendVerificationComponent } from './features/resend-verification-component/resend-verification-component';
 import { VerifyEmailComponent } from './features/verify-email-component/verify-email-component';
+import { driveSections } from './features/dashboard-component/drive-sections';
 
 export const routes: Routes = [
     {
@@ -36,10 +37,11 @@ export const routes: Routes = [
         canActivate: [loginGuard],
     },
     {
-        path: 'drive/my-drive',
+        path: 'drive/:section',
         pathMatch: 'full',
-        loadComponent: () => import('./features/dashboard-component/dashboard-component')
-            .then((component) => component.DashboardComponent),
+        canMatch: [(_, segments) => driveSections.some(({ id }) => id === segments[1]?.path)],
+        loadComponent: () => import('./features/dashboard-component/drive-shell/drive-shell')
+            .then((component) => component.DriveShell),
         canActivate: [authGuard],
     },
     {
