@@ -92,6 +92,10 @@ describe('Drive navigation', () => {
       const root = harness.routeNativeElement!;
       expect(root.querySelector('aside')).toBe(sidebar);
       expect(root.querySelector('h1')?.textContent?.trim()).toBe(name);
+      if (id === 'home') {
+        expect(root.textContent).toContain('Welcome back, Sample User');
+        expect(root.querySelector('[driveHome] a[href="/drive/starred"]')).toBeTruthy();
+      }
       expect(sidebar.querySelector('[aria-current]')?.textContent?.trim()).toBe(name);
       expect(root.querySelector('#drive-drawer [aria-current]')?.textContent?.trim()).toBe(name);
       if (id === 'storage') {

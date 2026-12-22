@@ -1,3 +1,4 @@
+import { AppInstall } from '../../../core/services/app-install';
 import {
   Component,
   DestroyRef,
@@ -14,10 +15,9 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   heroArrowRightOnRectangle,
   heroBars3,
-  heroHome,
+  heroArrowDownTray,
   heroUserCircle,
   heroXMark,
-  heroArrowPath,
   heroSun,
   heroMoon
 } from '@ng-icons/heroicons/outline';
@@ -31,7 +31,7 @@ import { ThemeService } from '../../../core/services/theme-service';
     provideIcons({
       heroBars3,
       heroXMark,
-      heroHome,
+      heroArrowDownTray,
       heroUserCircle,
       heroArrowRightOnRectangle,
       heroSun,
@@ -42,6 +42,7 @@ import { ThemeService } from '../../../core/services/theme-service';
   templateUrl: './navbar-component.html',
 })
 export class NavbarComponent {
+  protected readonly pwa = inject(AppInstall);
   private authService = inject(AuthService);
   private userService = inject(UserService);
   private router = inject(Router);
@@ -63,6 +64,9 @@ export class NavbarComponent {
   constructor() {
     this.destroyRef.onDestroy(() => this.lockBodyScroll(false));
   }
+
+  @HostListener('window:resize')
+  onResize() { if (window.innerWidth >= 768) this.closeMenu(); }
 
   @HostListener('document:keydown.escape')
   onEscape(): void {

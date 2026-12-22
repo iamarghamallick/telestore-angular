@@ -1,3 +1,4 @@
+import { AppInstall } from './core/services/app-install';
 import {
   ApplicationConfig,
   inject,
@@ -16,6 +17,7 @@ import { provideServiceWorker } from '@angular/service-worker';
 export const appConfig: ApplicationConfig = {
   providers: [
     provideAppInitializer(() => {
+      inject(AppInstall);
       const authService = inject(AuthService);
       return firstValueFrom(authService.initializeAuth());
     }),
@@ -24,7 +26,7 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withXhr(), withInterceptors([jwtInterceptor])),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
-      registrationStrategy: 'registerWhenStable:30000',
+      registrationStrategy: 'registerWhenStable:3000',
     }),
   ],
 };

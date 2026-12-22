@@ -1,13 +1,58 @@
 @if (!inDrive()) {
   <app-navbar-component />
+  @if (pwa.suggest()) {
+    <aside
+      aria-label="Install TeleStore"
+      class="bg-indigo-100 px-4 py-2 text-sm text-indigo-950 dark:bg-indigo-950 dark:text-indigo-100"
+    >
+      <div class="mx-auto flex max-w-6xl items-center justify-center gap-3">
+        <span>Keep TeleStore one tap away.</span>
+        <button class="shrink-0 font-semibold underline underline-offset-4" (click)="pwa.install()">
+          Install app
+        </button>
+        <button
+          aria-label="Dismiss installation suggestion"
+          class="size-9 text-xl"
+          (click)="pwa.dismiss()"
+        >
+          ×
+        </button>
+      </div>
+    </aside>
+  }
 }
-
 <router-outlet />
-
 @if (!inDrive()) {
   <app-footer-component />
 }
-
+<dialog
+  #installHelp
+  (close)="pwa.help.set(false)"
+  aria-labelledby="install-title"
+  class="fixed inset-0 m-auto w-[min(92%,26rem)] rounded-3xl bg-white p-7 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:bg-slate-900 dark:text-white"
+>
+  <img src="/icons/icon-96x96.png" alt="" width="48" height="48" />
+  <h2 id="install-title" class="mt-4 text-xl font-bold">Install TeleStore</h2>
+  <div class="my-4 space-y-3 text-sm leading-6 text-slate-600 dark:text-slate-300">
+    @if (pwa.ios) {
+      <p>
+        Open this site in Safari. Tap <strong>Share</strong>, select
+        <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.
+      </p>
+    } @else {
+      <p>
+        Open your browser menu and choose <strong>Install TeleStore</strong>,
+        <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+      </p>
+      <p>
+        If those options are missing, check whether TeleStore is already installed or try opening
+        the HTTPS site in Chrome or Edge.
+      </p>
+    }
+    <p>You’ll need an internet connection to access your files.</p>
+  </div>
+  <form method="dialog"><button class="btn-main w-full">Got it</button></form>
+</dialog>
 @defer (when uploads.items().length) {
   <app-upload-manager />
 }

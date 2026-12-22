@@ -2,8 +2,8 @@
   "name": "TeleStore",
   "short_name": "TeleStore",
   "display": "standalone",
-  "scope": "./",
-  "start_url": "./",
+  "scope": "/",
+  "start_url": "/",
   "icons": [
     {
       "src": "icons/icon-72x72.png",
@@ -52,6 +52,24 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable any"
+    }
+  ],
+  "id": "/",
+  "theme_color": "#4f46e5",
+  "background_color": "#f8fafc",
+  "description": "Organize, preview and share your files across devices.",
+  "categories": [
+    "productivity",
+    "utilities"
+  ],
+  "shortcuts": [
+    {
+      "name": "My Drive",
+      "url": "/drive/my-drive"
+    },
+    {
+      "name": "Recent",
+      "url": "/drive/recent"
     }
   ]
 }

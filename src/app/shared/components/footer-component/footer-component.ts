@@ -1,17 +1,19 @@
-import { Component } from '@angular/core';
+import { AppInstall } from '../../../core/services/app-install';
+import { Component, inject } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { heroHeart } from '@ng-icons/heroicons/outline';
+import { heroArrowDownTray } from '@ng-icons/heroicons/outline';
 import { phosphorGithubLogoBold, phosphorLinkedinLogoBold } from '@ng-icons/phosphor-icons/bold';
 
 @Component({
   imports: [NgIcon],
   providers: [
-    provideIcons({ heroHeart, phosphorGithubLogoBold, phosphorLinkedinLogoBold }),
+    provideIcons({ heroArrowDownTray, phosphorGithubLogoBold, phosphorLinkedinLogoBold }),
   ],
   selector: 'app-footer-component',
   templateUrl: './footer-component.html',
 })
 export class FooterComponent {
+  protected readonly pwa = inject(AppInstall);
   currentYear = new Date().getFullYear();
 
   developerName = 'Argha Mallick';

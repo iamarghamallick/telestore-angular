@@ -1,26 +1,24 @@
-import { Injectable, signal, effect, Service } from '@angular/core';
+import { effect, Service, signal } from '@angular/core';
 
 @Service()
 export class ThemeService {
-    // Signal to keep track of dark mode state
-    darkModeSignal = signal<boolean>(localStorage.getItem('theme') === 'dark');
+  // The early script in index.html resolves the stored choice or system preference.
+  readonly darkModeSignal = signal(document.documentElement.classList.contains('dark'));
 
-    constructor() {
-        // Automatically runs whenever darkModeSignal changes
-        effect(() => {
-            const isDark = this.darkModeSignal();
+  constructor() {
+    effect(() => {
+      const dark = this.darkModeSignal();
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+    });
+  }
 
-            if (isDark) {
-                document.documentElement.classList.add('dark');
-                localStorage.setItem('theme', 'dark');
-            } else {
-                document.documentElement.classList.remove('dark');
-                localStorage.setItem('theme', 'light');
-            }
-        });
+  toggleTheme() {
+    this.darkModeSignal.update((value) => !value);
+    try {
+      localStorage.setItem('theme', this.darkModeSignal() ? 'dark' : 'light');
+    } catch {
+      // Keep the chosen appearance for this session.
     }
-
-    toggleTheme() {
-        this.darkModeSignal.update((value) => !value);
-    }
+  }
 }

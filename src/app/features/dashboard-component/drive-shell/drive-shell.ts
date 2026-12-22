@@ -1,3 +1,4 @@
+import { AppInstall } from '../../../core/services/app-install';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -5,6 +6,7 @@ import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/rout
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   heroArrowRightOnRectangle,
+  heroArrowDownTray,
   heroArrowUpTray,
   heroBars3,
   heroChevronDown,
@@ -37,6 +39,7 @@ import { DriveLibrary } from '../drive-library';
     DriveLibrary,
     provideIcons({
       heroArrowRightOnRectangle,
+      heroArrowDownTray,
       heroArrowUpTray,
       heroBars3,
       heroChevronDown,
@@ -63,6 +66,7 @@ import { DriveLibrary } from '../drive-library';
   templateUrl: './drive-shell.html',
 })
 export class DriveShell {
+  protected readonly pwa = inject(AppInstall);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly user = inject(UserService);

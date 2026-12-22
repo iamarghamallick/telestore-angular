@@ -1,36 +1,61 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
+import {
+  heroArrowRight,
+  heroCloudArrowUp,
+  heroUsers,
+  heroPhoto,
+  heroFolder,
+  heroStar,
+  heroMagnifyingGlass,
+  heroDocumentText,
+  heroMusicalNote,
+  heroClock,
+} from '@ng-icons/heroicons/outline';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/services/auth-service';
-import { heroArrowDownTray, heroArrowRight, heroArrowsRightLeft, heroCheckCircle, heroCloudArrowUp, heroDocument, heroDocumentText, heroFolder, heroHome, heroLockClosed, heroMagnifyingGlass, heroServerStack, heroShieldCheck, heroUser } from '@ng-icons/heroicons/outline';
-import { AsyncPipe } from '@angular/common';
 
 @Component({
   selector: 'app-home-component',
   imports: [RouterLink, NgIcon],
   providers: [
     provideIcons({
-      heroCloudArrowUp,
       heroArrowRight,
-      heroCheckCircle,
-      heroHome,
-      heroMagnifyingGlass,
+      heroCloudArrowUp,
+      heroUsers,
+      heroPhoto,
       heroFolder,
+      heroStar,
+      heroMagnifyingGlass,
       heroDocumentText,
-      heroDocument,
-      heroArrowDownTray,
-      heroArrowsRightLeft,
-      heroServerStack,
-      heroShieldCheck,
-      heroLockClosed,
-      heroUser
-    })
+      heroMusicalNote,
+      heroClock,
+    }),
   ],
-  templateUrl: './home-component.html'
+  templateUrl: './home-component.html',
+  styleUrl: './home-component.css',
 })
 export class HomeComponent {
-
-  private authService = inject(AuthService);
-
-  isAuthenticated = this.authService.isAuthenticated === true;
+  protected readonly signedIn = toSignal(inject(AuthService).isAuthenticated$);
+  protected readonly features = [
+    {
+      icon: 'heroCloudArrowUp',
+      title: 'Upload together',
+      text: 'Drop a batch of files into My Drive. Track, cancel or retry each upload separately.',
+      route: 'my-drive',
+    },
+    {
+      icon: 'heroUsers',
+      title: 'Share on your terms',
+      text: 'Invite people by email or send a link. Choose who can view and who can edit.',
+      route: 'shared',
+    },
+    {
+      icon: 'heroClock',
+      title: 'Pick up where you left off',
+      text: 'Find recently opened files and folders across devices, including items shared with you.',
+      route: 'recent',
+    },
+  ];
 }

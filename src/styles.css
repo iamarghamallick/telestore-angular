@@ -1,18 +1,200 @@
 /* You can add global styles to this file, and also import other style files */
 
-@import "tailwindcss";
+@import 'tailwindcss';
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* Light mode */
 html {
-    color-scheme: light;
+  color-scheme: light;
 }
 
 /* Dark mode */
 html.dark {
-    color-scheme: dark;
+  color-scheme: dark;
 }
 
 html:has(dialog.file-preview[open]) {
-    overflow: hidden;
+  overflow: hidden;
+}
+
+@layer components {
+  :root {
+    --panel: #fff;
+    --ink: #162039;
+    --muted: #53657e;
+    --wash: #f4f7fc;
+    --line: #e0e6f1;
+    --accent: #4f46e5;
+  }
+  html.dark {
+    --panel: #0f172a;
+    --ink: #f1f5ff;
+    --muted: #abbad0;
+    --wash: #070e20;
+    --line: #243149;
+    --accent: #a5b4fc;
+  }
+  body {
+    background: var(--wash);
+    color: var(--ink);
+  }
+  app-root {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+  app-footer-component {
+    margin-top: auto;
+  }
+  :focus-visible {
+    outline: 3px solid #818cf8;
+    outline-offset: 3px;
+  }
+  button:enabled {
+    cursor: pointer;
+  }
+  .site-width {
+    width: min(1160px, 92%);
+    margin-inline: auto;
+  }
+  .site-nav,
+  .site-footer {
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .site-footer {
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .nav-action,
+  .btn-main,
+  .btn-soft,
+  .account-stage button[type='submit'] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 42px;
+    border-radius: 999px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    padding: 0.63rem 1.12rem;
+    transition:
+      background-color 0.18s,
+      box-shadow 0.18s;
+  }
+  .nav-action {
+    color: var(--muted);
+    padding-inline: 0.75rem;
+  }
+  .nav-action:hover,
+  .nav-active {
+    background: var(--wash);
+    color: var(--accent);
+  }
+  .btn-main {
+    background: #4f46e5;
+    color: white;
+    box-shadow: 0 5px 14px -7px #4338ca99;
+  }
+  .btn-main:hover {
+    background: #4338ca;
+  }
+  .btn-soft {
+    background: var(--panel);
+    border: 1px solid var(--line);
+  }
+  .btn-soft:hover {
+    color: var(--accent);
+    border-color: #818cf8;
+  }
+  .btn-main:disabled,
+  .btn-soft:disabled,
+  .nav-action:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .initial {
+    background: #e0e7ff;
+    color: #4338ca;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    font-size: 0.75rem;
+  }
+  .surface {
+    border-radius: 1.7rem;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    box-shadow: 0 12px 42px -28px #29387845;
+  }
+  .profile-cover {
+    height: 110px;
+    background:
+      radial-gradient(circle at 80% 120%, #a7f3d0, transparent 60%),
+      linear-gradient(115deg, #a5b4fc, #c4b5fd);
+  }
+  .details > div {
+    display: grid;
+    gap: 0.4rem;
+    border-top: 1px solid var(--line);
+    margin-top: 1.4rem;
+    padding-top: 1.4rem;
+  }
+  .details dt {
+    color: var(--muted);
+    font-size: 0.88rem;
+  }
+  .details dd {
+    overflow-wrap: anywhere;
+    font-weight: 500;
+  }
+  .account-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: calc(100dvh - 170px);
+    padding: 2.5rem 1rem;
+    gap: 8%;
+    background:
+      radial-gradient(ellipse at 0 10%, #818cf81a, transparent 60%),
+      radial-gradient(ellipse at 90% 95%, #2dd4bf12, transparent 45%);
+  }
+  .account-stage input:not([type='checkbox']) {
+    border-radius: 0.85rem;
+    min-height: 46px;
+  }
+  .account-stage button[type='submit'] {
+    border-radius: 99px;
+  }
+  .welcome {
+    display: none;
+    max-width: 350px;
+  }
+  .welcome p {
+    font-weight: 700;
+    font-size: 3.4rem;
+    letter-spacing: -0.055em;
+    line-height: 1.06;
+    margin: 1.5rem 0 1rem;
+  }
+  .welcome span {
+    color: var(--muted);
+    line-height: 1.65;
+  }
+  @media (min-width: 920px) {
+    .welcome {
+      display: block;
+    }
+    .details > div {
+      grid-template-columns: 9rem 1fr;
+    }
+  }
+  @media (max-width: 640px) {
+    .account-stage input {
+      font-size: 16px;
+    }
+  }
 }
