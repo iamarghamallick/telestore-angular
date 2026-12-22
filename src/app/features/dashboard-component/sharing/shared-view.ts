@@ -22,14 +22,16 @@ import {
   heroFolder,
   heroFolderPlus,
   heroPencilSquare,
+  heroStar,
   heroUsers,
 } from '@ng-icons/heroicons/outline';
+import { heroStarSolid } from '@ng-icons/heroicons/solid';
 import { Observable } from 'rxjs';
 import { AuthService } from '../../../core/services/auth-service';
 import { SharingService, SharedItem, SharedListing } from '../../../core/services/sharing-service';
 import { rememberShare } from '../../../core/guards/share-return';
-import { MediaType } from '../../../shared/models/media';
-import { formatBytes } from '../drive-library';
+import { MediaSortField, MediaType, SortDirection } from '../../../shared/models/media';
+import { DriveLibrary, formatBytes } from '../drive-library';
 import { FilePreview } from '../file-preview/file-preview';
 import { PreviewFile, PreviewSelection, previewKind } from '../file-preview/preview-file';
 
@@ -48,6 +50,8 @@ type Edit = { item: SharedItem; action: 'rename' | 'folder' | 'replace' | 'uploa
       heroFolder,
       heroFolderPlus,
       heroPencilSquare,
+      heroStar,
+      heroStarSolid,
       heroUsers,
     }),
   ],
@@ -56,7 +60,13 @@ type Edit = { item: SharedItem; action: 'rename' | 'folder' | 'replace' | 'uploa
 export class SharedView {
   readonly query = input('');
   readonly token = input<string | null>(null);
-  readonly navigated = output<void>();
+  readonly collection = input<'starred' | 'recent' | null>(null);
+  readonly typeFilter = input<MediaType | ''>('');
+  readonly sortBy = input<MediaSortField>('createdAt');
+  readonly sortDir = input<SortDirection>('desc');
+  readonly grid = input(false);
+  readonly navigated = output<boolean>();
+  protected readonly library = inject(DriveLibrary);
   private readonly api = inject(SharingService);
   private readonly auth = inject(AuthService);
   private readonly destroy = inject(DestroyRef);
@@ -64,6 +74,8 @@ export class SharedView {
   protected readonly listing = signal<SharedListing | null>(null);
   protected readonly current = computed(() => this.listing()?.current);
   protected readonly stack = signal<string[]>([]);
+  protected readonly embedded = computed(() => !!this.collection() && !this.stack().length);
+  private refreshPending = false;
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly status = signal('');
@@ -75,35 +87,101 @@ export class SharedView {
   protected readonly formatBytes = formatBytes;
   protected readonly items = computed(() => {
     const q = this.query().trim().toLowerCase();
-    return (this.listing()?.items ?? []).filter(
-      (item) => item.name.toLowerCase().includes(q) || item.owner.toLowerCase().includes(q),
+    const type = this.embedded() && this.typeFilter();
+    const matches = (this.listing()?.items ?? []).filter(
+      (item) =>
+        (!type || item.mediaType === type) &&
+        (item.name.toLowerCase().includes(q) || item.owner.toLowerCase().includes(q)),
     );
+    if (this.embedded() && this.collection() === 'starred') {
+      const direction = this.sortDir() === 'asc' ? 1 : -1;
+      matches.sort((a, b) => {
+        const field = this.sortBy();
+        const order =
+          field === 'size'
+            ? (a.size ?? 0) - (b.size ?? 0)
+            : field === 'filename'
+              ? a.name.localeCompare(b.name)
+              : (a.updatedAt ?? '').localeCompare(b.updatedAt ?? '');
+        return direction * order;
+      });
+    }
+    return matches;
   });
+  // Keep the empty state hidden until both the shared and owned requests have settled.
+  readonly showSection = computed(
+    () =>
+      !this.embedded() ||
+      !this.listing() ||
+      !!this.items().length ||
+      !!this.error() ||
+      !!this.status(),
+  );
   protected get signedIn() {
     return this.auth.isAuthenticated === true;
   }
 
   ngOnInit() {
+    if (this.token() === null) {
+      this.library.changed.pipe(takeUntilDestroyed(this.destroy)).subscribe((change) => {
+        if (change.action === 'import' || !change.shared) return;
+        if (change.action === 'open' && !(this.embedded() && this.collection() === 'recent'))
+          return;
+        if (this.busy()) {
+          this.refreshPending = true;
+          return;
+        }
+        if (change.action === 'open') {
+          this.reload('', false, true);
+          return;
+        }
+        const matches = (item: SharedItem) => item.kind === change.kind && item.id === change.id;
+        const update = (item: SharedItem) =>
+          matches(item) ? { ...item, starred: change.starred } : item;
+        const starred = this.embedded() && this.collection() === 'starred';
+        if (starred && change.starred && !this.listing()?.items.some(matches)) {
+          this.reload('', false, true);
+          return;
+        }
+        this.listing.update(
+          (listing) =>
+            listing && {
+              current: listing.current ? update(listing.current) : null,
+              items: listing.items.map(update).filter((item) => !starred || item.starred),
+            },
+        );
+      });
+    }
     this.reload();
   }
 
-  protected reload(message = '') {
+  refresh() {
+    if (!this.busy() && !this.edit() && !this.preview()) this.reload('', false, true);
+  }
+
+  protected reload(message = '', recordFolder = false, background = false) {
     if (this.busy()) return;
+    this.refreshPending = false;
     this.busy.set(true);
     this.error.set('');
     this.status.set('');
-    this.listing.set(null);
+    if (!background) this.listing.set(null);
     this.api
-      .list(this.token(), this.stack().at(-1))
+      .list(this.token(), this.stack().at(-1), this.collection())
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
         next: (listing) => {
           this.busy.set(false);
           this.listing.set(listing);
           this.status.set(message);
+          if (recordFolder && listing.current?.kind === 'folder' && this.token() === null) {
+            this.library.record(listing.current);
+          }
+          if (this.refreshPending) this.reload('', false, true);
         },
         error: (err) => {
           this.busy.set(false);
+          this.listing.set(null);
           this.error.set(
             err.status === 404 || err.status === 403
               ? 'This item is unavailable. The owner may have removed access or moved it to Trash.'
@@ -116,8 +194,8 @@ export class SharedView {
   protected back() {
     if (this.busy()) return;
     this.stack.update((path) => path.slice(0, -1));
-    this.navigated.emit();
-    this.reload();
+    this.navigated.emit(this.stack().length > 0);
+    this.reload('', true);
   }
 
   protected canEdit(item: SharedItem) {
@@ -141,12 +219,16 @@ export class SharedView {
     return item.kind === 'file' && !!previewKind(this.asFile(item));
   }
 
+  protected recordFile(id: string) {
+    if (this.token() === null) this.library.record({ kind: 'file', id });
+  }
+
   protected open(item: SharedItem) {
     if (this.busy()) return;
     if (item.kind === 'folder') {
       this.stack.update((path) => [...path, item.id]);
-      this.navigated.emit();
-      this.reload();
+      this.navigated.emit(true);
+      this.reload('', true);
     } else if (this.canPreview(item)) {
       const files = this.items()
         .filter((f) => this.canPreview(f))
@@ -178,6 +260,8 @@ export class SharedView {
           setTimeout(() => URL.revokeObjectURL(url), 30000);
           this.busy.set(false);
           this.status.set('');
+          this.recordFile(item.id);
+          if (this.refreshPending) this.reload('', false, true);
         },
         error: () => {
           this.busy.set(false);
@@ -224,7 +308,7 @@ export class SharedView {
       next: () => {
         this.busy.set(false);
         this.cancel();
-        this.navigated.emit();
+        this.navigated.emit(this.stack().length > 0);
         this.reload(
           {
             rename: 'Item renamed.',

@@ -198,6 +198,7 @@ describe('File uploads', () => {
     expect(fixture.nativeElement.textContent).toContain('choose files');
     queue.enqueue([file('root')], null);
     fixture.componentInstance.openFolder(work);
+    http.expectOne(req => req.method === 'POST' && req.url.endsWith('/api/library/folder/work/open')).flush(null);
     http.expectOne(listing).flush(empty);
     http.expectOne(upload).flush({});
     vi.advanceTimersByTime(500);

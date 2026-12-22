@@ -138,7 +138,10 @@ describe('FilePreview', () => {
   });
 
   it('reuses the original bytes for download, zooms and cleans up object URLs', () => {
+    const opened = vi.fn();
+    fixture.componentInstance.opened.subscribe(opened);
     download('one').flush(new Blob(['image']));
+    expect(opened).toHaveBeenCalledWith(image);
     fixture.detectChanges();
     const img = root.querySelector('img')!;
     Object.defineProperties(img, { naturalWidth: { value: 400 }, naturalHeight: { value: 300 } });
@@ -154,13 +157,18 @@ describe('FilePreview', () => {
     expect(revokeUrl).toHaveBeenCalledWith('blob:sample');
     expect(root.querySelector('img')).toBeNull();
     download('two').flush(new Blob(['second image']));
+    expect(opened).toHaveBeenCalledTimes(2);
+    expect(opened).toHaveBeenLastCalledWith(other);
     fixture.detectChanges();
     fixture.destroy();
     expect(revokeUrl).toHaveBeenCalledTimes(2);
   });
 
   it('supports retry and keeps download available for a corrupt image', () => {
+    const opened = vi.fn();
+    fixture.componentInstance.opened.subscribe(opened);
     download('one').flush(new Blob(), { status: 503, statusText: 'Unavailable' });
+    expect(opened).not.toHaveBeenCalled();
     fixture.detectChanges();
     expect(root.querySelector('[role=alert]')?.textContent).toContain('Could not load');
     root.querySelector<HTMLButtonElement>('.retry')!.click();

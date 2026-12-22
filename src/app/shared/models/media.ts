@@ -15,6 +15,8 @@ export type MediaSortField = 'createdAt' | 'filename' | 'size';
 export interface Media {
     id: string,
     userId: string,
+    starred?: boolean | null,
+    lastOpenedAt?: string | null,
     folderId: string | null,
     filename: string,
     mediaType: MediaType,

@@ -4,219 +4,310 @@
   'flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50';
 @let primary = action + ' bg-indigo-600 text-white hover:bg-indigo-700';
 @let folder = current();
-<main class="pb-24">
-  <header
-    class="sticky top-0 z-10 rounded-t-3xl bg-white px-4 pt-4 pb-3 sm:px-6 sm:pt-5 lg:px-7 dark:bg-slate-900"
-  >
-    <div class="flex items-center gap-2">
-      @if (stack().length) {
-        <button
-          [class]="iconButton"
-          type="button"
-          title="Back"
-          aria-label="Back to previous folder"
-          (click)="back()"
-          [disabled]="busy()"
-        >
-          <ng-icon name="heroArrowLeft" size="20" />
-        </button>
+@let cards = embedded() && grid();
+@let recent = embedded() && collection() === 'recent';
+@if (showSection()) {
+  <section [class]="collection() ? 'mb-8' : 'pb-24'">
+    @if (embedded()) {
+      <h2 class="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">Shared with me</h2>
+      @if (error()) {
+        <p role="alert" class="mb-3 text-sm text-red-600 dark:text-red-400">{{ error() }}</p>
       }
-      <h1
-        class="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight sm:text-2xl"
-        [title]="folder?.name || ''"
-      >
-        {{ folder?.name || (token() ? 'Shared item' : 'Shared with me') }}
-      </h1>
-      <button
-        type="button"
-        aria-label="Refresh shared items"
-        [class]="iconButton"
-        [disabled]="busy()"
-        (click)="reload()"
-      >
-        <ng-icon name="heroArrowPath" size="18" [class.animate-spin]="busy()" />
-      </button>
-    </div>
-    @if (folder) {
-      <div class="mt-2 flex flex-wrap items-center gap-2">
-        <p class="mr-auto min-w-0 truncate text-sm text-slate-500 dark:text-slate-400">
-          Shared by {{ folder.owner }} · {{ folder.role === 'EDITOR' ? 'Editor' : 'Viewer' }}
+      @if (status()) {
+        <p role="status" class="mb-3 text-sm text-indigo-600 dark:text-indigo-300">
+          {{ status() }}
         </p>
-        @if (folder.kind === 'folder' && canEdit(folder)) {
-          <button
-            type="button"
-            class="border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-            [class]="action"
-            [disabled]="busy()"
-            (click)="start(folder, 'folder')"
-          >
-            <ng-icon name="heroFolderPlus" size="18" />New folder
-          </button>
-          <button
-            type="button"
-            [class]="primary"
-            [disabled]="busy()"
-            (click)="start(folder, 'upload')"
-          >
-            <ng-icon name="heroArrowUpTray" size="18" />Upload file
-          </button>
-        }
-        @if (token() && folder.role === 'EDITOR' && !signedIn) {
-          <a routerLink="/login" [class]="primary" (click)="saveReturn()">Sign in to edit</a>
-        }
-      </div>
-    } @else if (!token()) {
-      <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
-        Files and folders other people have shared with your account.
-      </p>
-    }
-    @if (status()) {
-      <p class="mt-3 wrap-anywhere text-sm text-indigo-600 dark:text-indigo-300" role="status">
-        {{ status() }}
-      </p>
-    }
-    @if (error()) {
-      <p class="mt-3 text-sm text-red-600 dark:text-red-400" role="alert">{{ error() }}</p>
-    }
-  </header>
-
-  <div class="px-4 sm:px-6 lg:px-7">
-    @if (busy() && !listing()) {
-      <p role="status" class="py-12 text-center text-sm text-slate-500">Loading shared items…</p>
-    } @else if (items().length) {
-      <div
-        class="mt-3 hidden items-center gap-3 border-b border-slate-200 px-3 py-3 text-xs font-semibold text-slate-500 sm:flex dark:border-slate-700 dark:text-slate-400"
+      }
+    } @else {
+      <header
+        class="sticky top-0 z-10 rounded-t-3xl bg-white px-4 pt-4 pb-3 sm:px-6 sm:pt-5 lg:px-7 dark:bg-slate-900"
       >
-        <span class="min-w-0 flex-1">Name</span>
-        <span class="hidden w-36 lg:block">Owner</span>
-        <span class="w-24">Access</span>
-        <span class="hidden w-28 xl:block">{{ folder ? 'Modified' : 'Shared on' }}</span>
-        <span class="w-32 text-right">Actions</span>
-      </div>
-      <ul class="divide-y divide-slate-100 dark:divide-slate-800">
-        @for (item of items(); track item.kind + item.id) {
-          @let directory = item.kind === 'folder';
-          @let editor = item.role === 'EDITOR';
-          <li
-            class="flex items-center gap-1 rounded-xl py-3 hover:bg-slate-50 sm:gap-3 sm:px-3 dark:hover:bg-slate-800/50"
+        <div class="flex items-center gap-2">
+          @if (stack().length) {
+            <button
+              [class]="iconButton"
+              type="button"
+              title="Back"
+              aria-label="Back to previous folder"
+              (click)="back()"
+              [disabled]="busy()"
+            >
+              <ng-icon name="heroArrowLeft" size="20" />
+            </button>
+          }
+          <h1
+            class="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight sm:text-2xl"
+            [title]="folder?.name || ''"
           >
+            {{ folder?.name || (token() ? 'Shared item' : 'Shared with me') }}
+          </h1>
+          @if (folder && folder.kind === 'folder' && token() === null) {
             <button
               type="button"
-              class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left sm:gap-3"
-              [disabled]="busy()"
-              [title]="item.name"
-              [attr.aria-label]="
-                (directory ? 'Open ' : canPreview(item) ? 'Preview ' : 'Download ') + item.name
-              "
-              (click)="open(item)"
+              [class]="iconButton"
+              [disabled]="busy() || library.saving(folder)"
+              [attr.aria-pressed]="!!folder.starred"
+              [attr.aria-label]="(folder.starred ? 'Unstar ' : 'Star ') + folder.name"
+              [title]="folder.starred ? 'Unstar' : 'Star'"
+              (click)="library.toggleStar(folder)"
             >
-              <span
-                class="grid size-8 shrink-0 place-items-center rounded-lg sm:size-10"
-                [class]="
-                  directory
-                    ? 'bg-amber-50 text-amber-500 dark:bg-amber-500/10'
-                    : 'bg-indigo-50 text-indigo-500 dark:bg-indigo-500/10'
-                "
-              >
-                <ng-icon [name]="directory ? 'heroFolder' : 'heroDocument'" size="20" />
-              </span>
-              <span class="min-w-0 flex-1 text-sm">
-                <span class="block truncate font-medium">{{ item.name }}</span>
-                <span class="block truncate text-xs text-slate-500 dark:text-slate-400">
-                  <span class="lg:hidden">{{ item.owner }} · </span>
-                  <span class="sm:hidden">{{ editor ? 'Editor' : 'Viewer' }} · </span>
-                  {{ directory ? 'Folder' : formatBytes(item.size ?? 0) }}
-                </span>
-              </span>
+              <ng-icon
+                [name]="folder.starred ? 'heroStarSolid' : 'heroStar'"
+                size="20"
+                [class.text-amber-500]="folder.starred"
+              />
             </button>
-            <span
-              class="hidden w-36 truncate text-sm text-slate-600 lg:block dark:text-slate-300"
-              [title]="item.owner"
-              >{{ item.owner }}</span
-            >
-            <div class="hidden w-24 sm:block">
-              <span
-                class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
-                [class]="
-                  editor
-                    ? 'bg-teal-50 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300'
-                    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                "
-                >{{ editor ? 'Editor' : 'Viewer' }}</span
+          }
+          <button
+            type="button"
+            aria-label="Refresh shared items"
+            [class]="iconButton"
+            [disabled]="busy()"
+            (click)="reload()"
+          >
+            <ng-icon name="heroArrowPath" size="18" [class.animate-spin]="busy()" />
+          </button>
+        </div>
+        @if (folder) {
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <p class="mr-auto min-w-0 truncate text-sm text-slate-500 dark:text-slate-400">
+              Shared by {{ folder.owner }} · {{ folder.role === 'EDITOR' ? 'Editor' : 'Viewer' }}
+            </p>
+            @if (folder.kind === 'folder' && canEdit(folder)) {
+              <button
+                type="button"
+                class="border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                [class]="action"
+                [disabled]="busy()"
+                (click)="start(folder, 'folder')"
               >
-            </div>
-            <span class="hidden w-28 text-xs text-slate-500 xl:block dark:text-slate-400">{{
-              item.sharedAt || item.updatedAt | date: 'mediumDate'
+                <ng-icon name="heroFolderPlus" size="18" />New folder
+              </button>
+              <button
+                type="button"
+                [class]="primary"
+                [disabled]="busy()"
+                (click)="start(folder, 'upload')"
+              >
+                <ng-icon name="heroArrowUpTray" size="18" />Upload file
+              </button>
+            }
+            @if (token() && folder.role === 'EDITOR' && !signedIn) {
+              <a routerLink="/login" [class]="primary" (click)="saveReturn()">Sign in to edit</a>
+            }
+          </div>
+        } @else if (!token()) {
+          <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
+            Files and folders shared with your account. Only you can see your stars and recent
+            activity.
+          </p>
+        }
+        @if (status()) {
+          <p class="mt-3 wrap-anywhere text-sm text-indigo-600 dark:text-indigo-300" role="status">
+            {{ status() }}
+          </p>
+        }
+        @if (error()) {
+          <p class="mt-3 text-sm text-red-600 dark:text-red-400" role="alert">{{ error() }}</p>
+        }
+        @if (!collection() && token() === null && library.error()) {
+          <div
+            role="alert"
+            class="mt-3 flex items-center justify-between gap-2 text-sm text-red-600 dark:text-red-400"
+          >
+            {{ library.error() }}
+            <button type="button" class="underline" (click)="library.error.set('')">Dismiss</button>
+          </div>
+        }
+      </header>
+    }
+
+    <div [class]="embedded() ? '' : 'px-4 sm:px-6 lg:px-7'">
+      @if (busy() && !listing()) {
+        <p role="status" class="py-12 text-center text-sm text-slate-500">Loading shared items…</p>
+      } @else if (items().length) {
+        @if (!cards) {
+          <div
+            class="mt-3 hidden items-center gap-3 border-b border-slate-200 px-3 py-3 text-xs font-semibold text-slate-500 sm:flex dark:border-slate-700 dark:text-slate-400"
+          >
+            <span class="min-w-0 flex-1">Name</span>
+            <span class="hidden w-36 lg:block">Owner</span>
+            <span class="w-24">Access</span>
+            <span class="hidden w-28 xl:block">{{
+              recent ? 'Last opened' : folder || embedded() ? 'Modified' : 'Shared on'
             }}</span>
-            <div class="flex shrink-0 items-center justify-end sm:w-32">
-              @if (canEdit(item)) {
-                <button
-                  type="button"
-                  [class]="iconButton"
-                  title="Rename"
-                  [attr.aria-label]="'Rename ' + item.name"
-                  [disabled]="busy()"
-                  (click)="start(item, 'rename')"
+            <span class="w-40 text-right">Actions</span>
+          </div>
+        }
+        <ul
+          [class]="
+            cards
+              ? 'grid grid-cols-1 gap-3 min-[26rem]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4'
+              : 'divide-y divide-slate-100 dark:divide-slate-800'
+          "
+        >
+          @for (item of items(); track item.kind + item.id) {
+            @let directory = item.kind === 'folder';
+            @let editor = item.role === 'EDITOR';
+            <li
+              class="flex min-w-0 gap-1 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/50"
+              [class]="
+                cards
+                  ? 'flex-col border border-slate-200 p-3 dark:border-slate-800'
+                  : 'items-center py-3 sm:gap-3 sm:px-3'
+              "
+            >
+              <button
+                type="button"
+                class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left sm:gap-3"
+                [disabled]="busy()"
+                [title]="item.name"
+                [attr.aria-label]="
+                  (directory ? 'Open ' : canPreview(item) ? 'Preview ' : 'Download ') + item.name
+                "
+                (click)="open(item)"
+              >
+                <span
+                  class="grid size-8 shrink-0 place-items-center rounded-lg sm:size-10"
+                  [class]="
+                    directory
+                      ? 'bg-amber-50 text-amber-500 dark:bg-amber-500/10'
+                      : 'bg-indigo-50 text-indigo-500 dark:bg-indigo-500/10'
+                  "
                 >
-                  <ng-icon name="heroPencilSquare" size="18" />
-                </button>
+                  <ng-icon [name]="directory ? 'heroFolder' : 'heroDocument'" size="20" />
+                </span>
+                <span class="min-w-0 flex-1 text-sm">
+                  <span class="block truncate font-medium">{{ item.name }}</span>
+                  <span class="block truncate text-xs text-slate-500 dark:text-slate-400">
+                    <span [class]="cards ? '' : 'lg:hidden'">{{ item.owner }} · </span>
+                    <span [class]="cards ? '' : 'sm:hidden'"
+                      >{{ editor ? 'Editor' : 'Viewer' }} ·
+                    </span>
+                    {{ directory ? 'Folder' : formatBytes(item.size ?? 0) }}
+                  </span>
+                </span>
+              </button>
+              @if (!cards) {
+                <span
+                  class="hidden w-36 truncate text-sm text-slate-600 lg:block dark:text-slate-300"
+                  [title]="item.owner"
+                  >{{ item.owner }}</span
+                >
+                <div class="hidden w-24 sm:block">
+                  <span
+                    class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
+                    [class]="
+                      editor
+                        ? 'bg-teal-50 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300'
+                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                    "
+                    >{{ editor ? 'Editor' : 'Viewer' }}</span
+                  >
+                </div>
+                <span class="hidden w-28 text-xs text-slate-500 xl:block dark:text-slate-400">{{
+                  (recent ? item.lastOpenedAt : item.sharedAt || item.updatedAt)
+                    | date: 'mediumDate'
+                }}</span>
+              } @else if (recent) {
+                <span class="mt-1 text-xs text-slate-500 dark:text-slate-400"
+                  >Opened {{ item.lastOpenedAt | date: 'mediumDate' }}</span
+                >
+              }
+              <div
+                class="flex shrink-0 items-center justify-end"
+                [class]="cards ? 'mt-1' : 'sm:w-40'"
+              >
+                @if (token() === null) {
+                  <button
+                    type="button"
+                    [class]="iconButton"
+                    [disabled]="busy() || library.saving(item)"
+                    [attr.aria-pressed]="!!item.starred"
+                    [attr.aria-label]="(item.starred ? 'Unstar ' : 'Star ') + item.name"
+                    [title]="item.starred ? 'Unstar' : 'Star'"
+                    (click)="library.toggleStar(item)"
+                  >
+                    <ng-icon
+                      [name]="item.starred ? 'heroStarSolid' : 'heroStar'"
+                      size="19"
+                      [class.text-amber-500]="item.starred"
+                    />
+                  </button>
+                }
+                @if (canEdit(item)) {
+                  <button
+                    type="button"
+                    [class]="iconButton"
+                    title="Rename"
+                    [attr.aria-label]="'Rename ' + item.name"
+                    [disabled]="busy()"
+                    (click)="start(item, 'rename')"
+                  >
+                    <ng-icon name="heroPencilSquare" size="18" />
+                  </button>
+                  @if (!directory) {
+                    <button
+                      type="button"
+                      [class]="iconButton"
+                      title="Replace file"
+                      [attr.aria-label]="'Replace ' + item.name"
+                      [disabled]="busy()"
+                      (click)="start(item, 'replace')"
+                    >
+                      <ng-icon name="heroArrowUpTray" size="18" />
+                    </button>
+                  }
+                }
                 @if (!directory) {
                   <button
                     type="button"
                     [class]="iconButton"
-                    title="Replace file"
-                    [attr.aria-label]="'Replace ' + item.name"
+                    title="Download"
+                    [attr.aria-label]="'Download original ' + item.name"
                     [disabled]="busy()"
-                    (click)="start(item, 'replace')"
+                    (click)="download(item)"
                   >
-                    <ng-icon name="heroArrowUpTray" size="18" />
+                    <ng-icon name="heroArrowDownTray" size="18" />
                   </button>
                 }
-              }
-              @if (!directory) {
-                <button
-                  type="button"
-                  [class]="iconButton"
-                  title="Download"
-                  [attr.aria-label]="'Download original ' + item.name"
-                  [disabled]="busy()"
-                  (click)="download(item)"
-                >
-                  <ng-icon name="heroArrowDownTray" size="18" />
-                </button>
-              }
-            </div>
-          </li>
-        }
-      </ul>
-    } @else if (!error()) {
-      <div
-        class="mx-auto flex min-h-[45dvh] max-w-sm flex-col items-center justify-center gap-3 text-center"
-      >
-        <span
-          class="mb-2 grid size-20 place-items-center rounded-3xl bg-indigo-50 text-indigo-500 dark:bg-indigo-500/15 dark:text-indigo-300"
-          ><ng-icon [name]="folder ? 'heroFolder' : 'heroUsers'" size="38"
-        /></span>
-        <h2 class="text-lg font-semibold">
-          {{
-            query()
-              ? 'No matching shared items'
-              : folder
-                ? 'This folder is empty'
-                : 'Nothing shared with you yet'
-          }}
-        </h2>
-        @if (!folder && !query()) {
-          <p class="text-sm text-slate-500 dark:text-slate-400">
-            Ask the owner to share an item with the email you use for TeleStore.
-          </p>
-        }
-      </div>
-    }
-  </div>
-</main>
+              </div>
+            </li>
+          }
+        </ul>
+      } @else if (!embedded() && !error()) {
+        <div
+          class="mx-auto flex min-h-[45dvh] max-w-sm flex-col items-center justify-center gap-3 text-center"
+        >
+          <span
+            class="mb-2 grid size-20 place-items-center rounded-3xl bg-indigo-50 text-indigo-500 dark:bg-indigo-500/15 dark:text-indigo-300"
+            ><ng-icon [name]="folder ? 'heroFolder' : 'heroUsers'" size="38"
+          /></span>
+          <h2 class="text-lg font-semibold">
+            {{
+              query()
+                ? 'No matching shared items'
+                : folder
+                  ? 'This folder is empty'
+                  : 'Nothing shared with you yet'
+            }}
+          </h2>
+          @if (!folder && !query()) {
+            <p class="text-sm text-slate-500 dark:text-slate-400">
+              Ask the owner to share an item with the email you use for TeleStore.
+            </p>
+          }
+        </div>
+      }
+    </div>
+  </section>
+}
 @if (preview(); as selection) {
-  <app-file-preview [selection]="selection" (closed)="preview.set(null)" />
+  <app-file-preview
+    [selection]="selection"
+    (opened)="recordFile($event.id)"
+    (closed)="preview.set(null)"
+  />
 }
 <dialog
   #dialog

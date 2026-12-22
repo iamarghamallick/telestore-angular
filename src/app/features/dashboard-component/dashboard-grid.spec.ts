@@ -97,6 +97,7 @@ describe('Drive layout', () => {
     for (const notify of observers.slice(0, 2)) notify([{ isIntersecting: true }]);
     fixture.detectChanges();
     const requests = [download(image.id), download(pdf.id)];
+    http.expectNone((request) => request.url.endsWith('/open'));
     http.expectNone((request) => request.url.includes('/track/'));
     http.expectNone((request) => request.url.includes('/clip/'));
     expect(root.querySelector('[aria-label="Preview Files.zip"]')).toBeNull();

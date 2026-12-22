@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -66,6 +66,7 @@ export class DriveShell {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly user = inject(UserService);
+  private readonly library = inject(DriveLibrary);
   private readonly auth = inject(AuthService);
   private readonly board = viewChild.required(DashboardComponent);
   private readonly drawer = viewChild.required<ElementRef<HTMLDialogElement>>('drawer');
@@ -92,6 +93,10 @@ export class DriveShell {
   );
 
   constructor() {
+    effect(() => {
+      const id = this.profile()?.id;
+      if (id) this.library.importLegacy(id);
+    });
     if (!this.profile())
       this.user
         .fetchProfie()

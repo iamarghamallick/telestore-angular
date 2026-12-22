@@ -68,7 +68,7 @@ interface Size {
 export class FilePreview<T extends PreviewFile = Media> {
   readonly selection = input.required<PreviewSelection<T>>();
   readonly closed = output<void>();
-  readonly fileChanged = output<T>();
+  readonly opened = output<T>();
   protected readonly index = linkedSignal(() => this.selection().index);
   protected readonly file = computed(() => this.selection().files[this.index()]);
   protected readonly kind = computed(() => previewKind(this.file())!);
@@ -131,6 +131,7 @@ export class FilePreview<T extends PreviewFile = Media> {
       const request = (download ? download(file.id) : this.media.download(file.id))
         .pipe(
           switchMap((blob) => {
+            this.opened.emit(file);
             const mime = previewMimeType(file);
             url = URL.createObjectURL(blob.slice(0, blob.size, mime));
             this.url.set(url);
@@ -218,7 +219,6 @@ export class FilePreview<T extends PreviewFile = Media> {
     const file = this.selection().files[next];
     if (!file) return;
     this.index.set(next);
-    this.fileChanged.emit(file);
   }
 
   protected changePage(delta: number): void {

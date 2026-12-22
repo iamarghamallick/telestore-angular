@@ -1,7 +1,7 @@
 @let grid = view() === 'grid';
 @let checkbox = 'size-4 shrink-0 cursor-pointer accent-indigo-600 scheme-light dark:scheme-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500';
 <app-file-upload #uploader [folder]="currentFolder()"
-    [disabled]="navigationOpen() || modalOpen() || !!bulk()?.action() || !!trashView()?.confirming() || (!!folderId() && !currentFolder())" />
+    [disabled]="navigationOpen() || modalOpen() || insideShare() || !!bulk()?.action() || !!trashView()?.confirming() || (!!folderId() && !currentFolder())" />
 @let columns = 'grid grid-cols-1 gap-3 min-[22.5rem]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 sm:gap-4';
 @let rows = 'divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900';
 @let filterStyle = 'h-9 min-w-0 cursor-pointer rounded-lg border border-slate-200 bg-white px-1.5 min-[24rem]:px-2.5 text-sm text-slate-700 outline-none hover:border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:focus:ring-indigo-900';
@@ -28,6 +28,7 @@
     } @else if (shared()) {
     <app-shared-view [query]="searchQuery()" (navigated)="searchQuery.set('')" />
     } @else {
+    @if (!insideShare()) {
     <div class="sticky top-0 z-20 bg-white px-4 pt-4 pb-3 sm:px-6 sm:pt-5 lg:px-7 dark:bg-slate-900">
         <div class="flex items-center gap-2 sm:gap-4">
             @if (currentFolder()) {
@@ -88,7 +89,7 @@
                 <ng-icon name="heroXMark" size="16" />Clear
             </button>
             }
-            <button type="button" (click)="loadCurrentFolder()" aria-label="Refresh" title="Refresh"
+            <button type="button" (click)="loadCurrentFolder(); sharedView()?.refresh()" aria-label="Refresh" title="Refresh"
                 class="ml-auto grid size-9 cursor-pointer place-items-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">
                 <ng-icon name="heroArrowPath" size="18"></ng-icon>
             </button>
@@ -96,7 +97,16 @@
         }
     </div>
 
+    }
     <main class="px-4 pt-3 pb-24 sm:px-6 lg:px-7">
+        @if (library.error(); as message) {
+        <div role="alert" class="mb-4 flex items-center justify-between gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            {{ message }}
+            <button type="button" aria-label="Dismiss sync message" (click)="library.error.set('')" class="p-1">
+                <ng-icon name="heroXMark" size="16" />
+            </button>
+        </div>
+        }
         @if (section() === 'storage') {
         <section class="mb-7 rounded-2xl bg-slate-50 p-5 dark:bg-slate-800/70" aria-label="Storage usage">
             @if (usageError()) {
@@ -122,11 +132,17 @@
             }
         </section>
         }
-        @if (personal()) {
+        @if (personal() && !insideShare()) {
         <p class="mb-5 text-sm text-slate-500 dark:text-slate-400">
-            {{ section() === 'recent' ? 'Files and folders you’ve opened in this browser.' : 'Your favorites in this browser.' }}
+            {{ section() === 'recent' ? 'Files and folders you’ve opened across your devices, newest first.' : 'Files and folders you’ve starred across your devices.' }}
         </p>
         }
+        @if (personal()) {
+        <app-shared-view [collection]="section() === 'recent' ? 'recent' : 'starred'"
+            [query]="searchQuery()" [typeFilter]="typeFilter()" [grid]="grid"
+            [sortBy]="sortBy()" [sortDir]="sortDir()" (navigated)="onSharedNavigation($event)" />
+        }
+        @if (!insideShare()) {
         @if (section() !== 'storage' && (folders().length || loadingFolders() || folderError())) {
 
         <!-- Folders -->
@@ -172,7 +188,12 @@
                         class="min-w-0 flex-1 cursor-pointer truncate text-left text-sm font-medium text-slate-800 after:absolute after:inset-0 dark:text-slate-200">
                         {{ folder.name }}
                     </button>
-                    @if (library.starred(folder)) {
+                    @if (section() === 'recent' && folder.lastOpenedAt && !grid) {
+                    <span class="hidden shrink-0 text-xs text-slate-500 sm:inline dark:text-slate-400">
+                        {{ folder.lastOpenedAt | date:'mediumDate' }}
+                    </span>
+                    }
+                    @if (folder.starred) {
                     <ng-icon name="heroStar" size="16" class="shrink-0 text-amber-500" title="Starred" />
                     }
 
@@ -193,10 +214,10 @@
                                 class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
                                 <ng-icon name="heroUsers" size="16" class="text-slate-400" /> Share
                             </button>
-                            <button type="button" (click)="toggleStar(folder)"
+                            <button type="button" (click)="toggleStar(folder)" [disabled]="library.saving(folder)"
                                 class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
                                 <ng-icon name="heroStar" size="16" class="text-amber-500" />
-                                {{ library.starred(folder) ? 'Unstar' : 'Star' }}
+                                {{ library.saving(folder) ? 'Saving…' : folder.starred ? 'Unstar' : 'Star' }}
                             </button>
                             <button type="button" (click)="openRenameFolder(folder)"
                                 class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">
@@ -233,6 +254,7 @@
 
         }
 
+        @if (!personal() || !sharedView()?.showSection() || media().length || loadingMedia() || mediaError()) {
         <!-- Files -->
         <section>
 
@@ -321,7 +343,7 @@
                             }
                             <span class="truncate text-sm font-medium text-slate-800 dark:text-slate-100"
                                 [title]="file.filename">{{ file.filename }}</span>
-                            @if (library.starred(file)) {
+                            @if (file.starred) {
                             <ng-icon name="heroStar" size="15" class="shrink-0 text-amber-500" title="Starred" />
                             }
                         </div>
@@ -347,7 +369,7 @@
 
                         <div class="row-start-3 truncate pl-1 text-xs text-slate-500 dark:text-slate-400">
                             {{ fileSize(file.size) }}
-                            <span class="hidden sm:inline"> · {{ file.createdAt | date:'mediumDate' }}</span>
+                            <span class="hidden sm:inline"> · {{ (section() === 'recent' ? file.lastOpenedAt : file.createdAt) | date:'mediumDate' }}</span>
                         </div>
                         } @else {
                         <div class="relative flex min-w-0 flex-1 items-center gap-3 py-3.5 sm:gap-4">
@@ -366,7 +388,7 @@
                             <div class="min-w-0 flex-1">
                                 <p class="flex items-center gap-1.5 text-sm font-medium text-slate-800 dark:text-slate-200">
                                     <span class="truncate" [title]="file.filename">{{ file.filename }}</span>
-                                    @if (library.starred(file)) {
+                                    @if (file.starred) {
                                     <ng-icon name="heroStar" size="15" class="shrink-0 text-amber-500" title="Starred" />
                                     }
                                 </p>
@@ -376,7 +398,7 @@
                             </div>
 
                             <p class="hidden shrink-0 text-xs text-slate-400 dark:text-slate-500 sm:block">
-                                {{ file.createdAt | date:'mediumDate' }}
+                                {{ (section() === 'recent' ? file.lastOpenedAt : file.createdAt) | date:'mediumDate' }}
                             </p>
 
                             @if (format) {
@@ -427,10 +449,10 @@
                                     class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
                                     <ng-icon name="heroUsers" size="16" class="text-slate-400" /> Share
                                 </button>
-                                <button type="button" (click)="toggleStar(file)"
+                                <button type="button" (click)="toggleStar(file)" [disabled]="library.saving(file)"
                                     class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
                                     <ng-icon name="heroStar" size="16" class="text-amber-500" />
-                                    {{ library.starred(file) ? 'Unstar' : 'Star' }}
+                                    {{ library.saving(file) ? 'Saving…' : file.starred ? 'Unstar' : 'Star' }}
                                 </button>
                                 <button type="button" (click)="openRenameMedia(file)"
                                     class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">
@@ -484,6 +506,8 @@
             }
 
         </section>
+        }
+        }
 
     </main>
     }
@@ -496,7 +520,7 @@
 }
 
 @if (preview(); as selection) {
-<app-file-preview [selection]="selection" (fileChanged)="library.record($event)" (closed)="preview.set(null)" />
+<app-file-preview [selection]="selection" (opened)="library.record($event)" (closed)="preview.set(null)" />
 }
 
 <!-- ===================== Create folder modal ===================== -->

@@ -57,6 +57,7 @@ export class MediaService {
         type?: MediaType | '';
         folderId?: string | null;
         allFolders?: boolean;
+        library?: 'starred' | 'recent';
         page?: number;
         size?: number;
         sortBy?: MediaSortField;
@@ -69,6 +70,9 @@ export class MediaService {
             .set('sortBy', options.sortBy ?? 'createdAt')
             .set('sortDir', options.sortDir ?? 'desc');
 
+        if (options.library) {
+            params = params.set('library', options.library);
+        }
         if (options.q) {
             params = params.set('q', options.q);
         }

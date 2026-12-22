@@ -1,5 +1,26 @@
 # TelestoreAngular
 
+## Starred and Recent
+
+Deploy the matching Spring Boot backend first. It creates MongoDB indexes at startup and stores `starred` and `lastOpenedAt` on each owned file and folder. Existing records start unstarred with no history. Moving or renaming an item preserves both fields. Trash hides the item until it is restored. Shared links and the Shared with me view do not expose or update the owner's history.
+
+Choose **Star** or **Unstar** in the item menu. In **Shared with me**, use the star beside a file or folder, or the star in the open folder's header. Both viewers and editors can do this. Opening a folder, loading a file in the previewer or downloading an individual file updates Recent. Grid thumbnails, list refreshes and public-link visits do not count. The dashboard refreshes when you return to the tab. Shared with me, Starred and Recent also check for changes every minute while visible and idle.
+
+Starred and Recent show a **Shared with me** section with the owner and your current role. Shared items stay separate from My Drive bulk actions. The backend stores each recipient's activity in the `sharedActivity` collection, keyed by account, item type and item ID. These private records contain no filenames, file content or link tokens. Every read and write checks direct and inherited access. A revoked, moved or trashed item disappears once you lose access. If you regain access to the same item, your previous star and history can reappear.
+
+On each previously used browser, open the drive while signed in to the same account to import its old favorites and history. The import preserves the order of earlier opens within each list, placing them behind server activity because the old browser data contained no timestamps. It cannot overwrite an explicit unstar. The dashboard removes the old account key only after a successful import.
+
+| Authenticated request | Result |
+| --- | --- |
+| `GET /api/media?library=starred` or `?library=recent` | Paginated files across folders with existing search and type filters. Recent uses newest open first. |
+| `GET /api/library/{section}/folders` | Starred folders or the 60 most recently opened folders |
+| `PUT /api/library/{kind}/{id}/star` | Set the star using `{"starred": true}` or `{"starred": false}`. The kind is `file` or `folder`. |
+| `POST /api/library/{kind}/{id}/open` | Record an open using the server clock |
+| `GET /api/library/{section}/shared` | Shared stars or up to 60 recently opened shared items with current permissions |
+| `PUT /api/library/shared/{kind}/{id}/star` | Change only the signed-in recipient's star using the same boolean body |
+| `POST /api/library/shared/{kind}/{id}/open` | Record an open for the signed-in recipient |
+| `POST /api/library/import` | Merge browser data for the authenticated account in batches of up to 500 stars and 60 recent items |
+
 ## Sharing
 
 Deploy the matching Spring Boot server before updating the dashboard. Each file or folder starts restricted. Open its menu and select **Share** to add a verified TeleStore account by email. You can change its role, remove the grant or send an email notification using the configured Gmail, Brevo or Resend provider.

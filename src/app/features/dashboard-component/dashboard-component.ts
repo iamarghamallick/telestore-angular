@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subscription, auditTime, filter } from 'rxjs';
+import { Subscription, auditTime, filter, fromEvent, interval, merge } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
@@ -101,9 +101,11 @@ export class DashboardComponent {
   readonly title = computed(() => driveSections.find(({id}) => id === this.section())!.name);
   readonly shared = computed(() => this.section() === 'shared');
   readonly shareTarget = signal<ShareTarget | null>(null);
-  readonly searchLabel = computed(() => this.shared() ? 'Search shared items' : this.section() === 'trash' ? 'Search Trash' : 'Search files');
+  readonly searchLabel = computed(() => this.shared() || this.insideShare() ? 'Search shared items' : this.section() === 'trash' ? 'Search Trash' : 'Search files');
   protected readonly bulk = viewChild(SelectionToolbar);
   protected readonly trashView = viewChild(TrashView);
+  protected readonly sharedView = viewChild(SharedView);
+  protected readonly insideShare = signal(false);
   readonly personal = computed(() => this.section() === 'starred' || this.section() === 'recent');
   readonly library = inject(DriveLibrary);
   readonly fileSize = formatBytes;
@@ -111,7 +113,6 @@ export class DashboardComponent {
   readonly usageError = signal(false);
   private readonly uploader = viewChild.required(FileUpload);
   private usageRequest?: Subscription;
-  private savedFiles: Media[] | null = null;
   private folderService = inject(FolderService);
   private mediaService = inject(MediaService);
   private readonly uploads = inject(UploadQueue);
@@ -207,7 +208,7 @@ export class DashboardComponent {
     this.renameTarget() || this.moveTarget() || this.moveFolderTarget() || this.deleteTarget()));
 
   protected onSelectionKey(event: KeyboardEvent): void {
-    if (event.defaultPrevented || this.modalOpen() || this.shared() || this.section() === 'trash' || document.querySelector('dialog[open]')) return;
+    if (event.defaultPrevented || this.modalOpen() || this.shared() || this.insideShare() || this.section() === 'trash' || document.querySelector('dialog[open]')) return;
     if (event.target instanceof Element &&
         event.target.closest('input:not([type=checkbox]), textarea, select, [contenteditable="true"]')) return;
     if (event.key === 'Escape') {
@@ -239,7 +240,6 @@ export class DashboardComponent {
   }
 
   protected refreshAfterBulk(): void {
-    this.savedFiles = null;
     this.loadUsage();
     if (this.currentFolder() || this.section() === 'storage') this.loadAllFolders();
     this.loadFolders(true);
@@ -247,7 +247,9 @@ export class DashboardComponent {
   }
 
   ngOnInit(): void {
-    if (this.shared() || this.section() === 'trash') return;
+    if (this.section() === 'trash') return;
+    this.watchLibrary();
+    if (this.shared()) return;
     if (this.section() === 'home') this.pageSize.set(8);
     if (this.section() === 'storage') this.sortBy.set('size');
     // Coalesce completions and refresh in place without unmounting the current grid.
@@ -269,6 +271,7 @@ export class DashboardComponent {
           if (!path.length) return this.folderRequested.emit(null);
           this.allFolders.set(folders);
           this.trail.set(path);
+          this.library.record(path[path.length - 1]);
           this.loadCurrentFolder();
         },
         error: () => this.folderRequested.emit(null),
@@ -291,6 +294,48 @@ export class DashboardComponent {
 
   // ===================== Loading =====================
 
+  private watchLibrary(): void {
+    this.library.changed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(change => {
+      if (this.shared() || (change.action !== 'import' && change.shared)) return;
+      if (this.folderId() && !this.currentFolder()) return;
+      if (change.action === 'import') {
+        this.loadFolders(true);
+        this.loadMedia(true);
+      } else if (change.action === 'open') {
+        if (this.section() !== 'recent') return;
+        if (change.kind === 'file') this.loadMedia(true);
+        else this.loadFolders(true);
+      } else {
+        const update = <T extends Media | Folder>(items: T[]) =>
+          items.map(item => item.id === change.id ? { ...item, starred: change.starred } : item);
+        // Re-query Starred to fill the page after a removal. A read already in
+        // flight may also predate this write if the user just changed views.
+        if (change.kind === 'file') {
+          this.media.update(update);
+          if (this.section() === 'starred' || !this.mediaRequest?.closed) this.loadMedia(true);
+        } else {
+          this.allFolders.update(update);
+          this.folders.update(update);
+          if (this.section() === 'home') this.showFolders();
+          if (this.section() === 'starred' || !this.folderRequest?.closed) this.loadFolders(true);
+        }
+      }
+    });
+
+    merge(
+      fromEvent(window, 'focus'),
+      fromEvent(document, 'visibilitychange'),
+      interval(60_000).pipe(filter(() => this.personal() || this.shared())),
+    ).pipe(auditTime(150), takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if (document.hidden || this.modalOpen() || this.bulk()?.action() || this.openMenuId() ||
+          this.loadingFolders() || this.loadingMedia() || this.selection.count()) return;
+      this.sharedView()?.refresh();
+      if (this.shared() || this.insideShare()) return;
+      this.loadFolders(true);
+      this.loadMedia(true);
+    });
+  }
+
   private loadAllFolders(): void {
     this.folderService.getAllFolders().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (folders) => this.allFolders.set(folders),
@@ -302,7 +347,6 @@ export class DashboardComponent {
   }
 
   loadCurrentFolder(): void {
-    this.savedFiles = null;
     this.loadUsage();
     this.loadFolders();
     this.loadMedia();
@@ -312,8 +356,8 @@ export class DashboardComponent {
     if (this.section() !== 'storage') return;
     this.usageRequest?.unsubscribe();
     this.usageError.set(false);
-    this.usageRequest = this.library.scan('storage').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: ({usage}) => this.usage.set(usage),
+    this.usageRequest = this.library.usage().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: usage => this.usage.set(usage),
       error: () => this.usageError.set(true),
     });
   }
@@ -328,13 +372,14 @@ export class DashboardComponent {
     this.folderError.set(null);
 
     const folder = this.currentFolder();
-    const request$ = folder
-      ? this.folderService.getChildFolders(folder.id)
-      : this.folderService.getAllFolders();
+    const section = this.section();
+    const request$ = section === 'recent' || section === 'starred'
+      ? this.library.folders(section)
+      : folder ? this.folderService.getChildFolders(folder.id) : this.folderService.getAllFolders();
 
     this.folderRequest = request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (folders) => {
-        if (folder) {
+        if (folder || this.personal()) {
           this.folders.set(folders);
         } else {
           this.allFolders.set(folders);
@@ -354,16 +399,9 @@ export class DashboardComponent {
   private showFolders(): void {
     const all = this.allFolders();
     switch (this.section()) {
-      case 'recent':
-        this.folders.set(all.filter((f) => this.library.recentIndex(f) >= 0)
-          .sort((a,b) => this.library.recentIndex(a) - this.library.recentIndex(b)));
-        break;
-      case 'starred':
-        this.folders.set(all.filter((f) => this.library.starred(f)));
-        break;
       case 'home':
         this.folders.set([...all].sort((a,b) =>
-          Number(this.library.starred(b)) - Number(this.library.starred(a)) ||
+          Number(!!b.starred) - Number(!!a.starred) ||
           b.updatedAt?.localeCompare(a.updatedAt)).slice(0,4));
         break;
       default:
@@ -371,26 +409,6 @@ export class DashboardComponent {
     }
   }
 
-  private showSavedFiles(): void {
-    const query = this.searchQuery().trim().toLowerCase();
-    const matches = (this.savedFiles ?? []).filter((file) =>
-      (!this.typeFilter() || file.mediaType === this.typeFilter()) &&
-      file.filename.toLowerCase().includes(query) &&
-      (this.section() !== 'starred' || this.library.starred(file)));
-    const field = this.sortBy();
-    matches.sort((a,b) => {
-      if (this.section() === 'recent') return this.library.recentIndex(a) - this.library.recentIndex(b);
-      const compare = field === 'size' ? a.size - b.size : String(a[field]).localeCompare(String(b[field]));
-      return this.sortDir() === 'asc' ? compare : -compare;
-    });
-    const pages = Math.ceil(matches.length / this.pageSize());
-    this.currentPage.update((value) => Math.min(value, Math.max(0, pages - 1)));
-    const start = this.currentPage() * this.pageSize();
-    this.media.set(matches.slice(start, start + this.pageSize()));
-    this.totalPages.set(pages);
-    this.totalElements.set(matches.length);
-    this.loadingMedia.set(false);
-  }
 
   loadMedia(background = false): void {
     this.mediaRequest?.unsubscribe();
@@ -402,20 +420,6 @@ export class DashboardComponent {
     this.mediaError.set(null);
 
     const section = this.section();
-    if (section === 'recent' || section === 'starred') {
-      if (this.savedFiles) return this.showSavedFiles();
-      this.mediaRequest = this.library.scan(section).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: ({files}) => {
-          this.savedFiles = files;
-          this.showSavedFiles();
-        },
-        error: () => {
-          this.loadingMedia.set(false);
-          this.mediaError.set('Unable to load files.');
-        },
-      });
-      return;
-    }
 
     const folder = this.currentFolder();
 
@@ -424,6 +428,7 @@ export class DashboardComponent {
         q: this.searchQuery() || undefined,
         type: this.typeFilter() || undefined,
         allFolders: section === 'home' || section === 'storage',
+        library: section === 'recent' || section === 'starred' ? section : undefined,
         folderId: folder ? folder.id : null,
         page: this.currentPage(),
         size: this.pageSize(),
@@ -456,8 +461,8 @@ export class DashboardComponent {
   // ===================== Navigation =====================
 
   openFolder(folder: Folder): void {
-    this.library.record(folder);
     if (this.folderId() !== undefined) return this.folderRequested.emit(folder.id);
+    this.library.record(folder);
     this.trail.update((t) => [...t, folder]);
     this.resetAndReload();
   }
@@ -470,6 +475,7 @@ export class DashboardComponent {
 
   goToBreadcrumb(index: number): void {
     if (this.folderId() !== undefined) return this.folderRequested.emit(this.trail()[index].id);
+    this.library.record(this.trail()[index]);
     this.trail.update((t) => t.slice(0, index + 1));
     this.resetAndReload();
   }
@@ -482,9 +488,21 @@ export class DashboardComponent {
 
   // ===================== Search / filter / sort =====================
 
+  protected onSharedNavigation(inside: boolean): void {
+    const wasInside = this.insideShare();
+    // An editor may have renamed an item without leaving the library.
+    if (!inside && !wasInside) return;
+    this.insideShare.set(inside);
+    this.searchQuery.set('');
+    this.selection.clear();
+    this.typeFilter.set('');
+    this.currentPage.set(0);
+    if (!inside) this.loadCurrentFolder();
+  }
+
   onSearchChange(value: string): void {
     this.searchQuery.set(value);
-    if (this.shared() || this.section() === 'trash') return;
+    if (this.shared() || this.insideShare() || this.section() === 'trash') return;
     this.currentPage.set(0);
     this.loadMedia();
   }
@@ -540,10 +558,6 @@ export class DashboardComponent {
   toggleStar(item: Media | Folder): void {
     this.closeAllMenus();
     this.library.toggleStar(item);
-    if (this.section() === 'starred') {
-      if ('filename' in item) this.showSavedFiles();
-      else this.showFolders();
-    }
   }
 
   // ===================== Create folder =====================
@@ -605,7 +619,6 @@ export class DashboardComponent {
     const files = this.media().filter(previewKind);
     const index = files.findIndex((item) => item.id === file.id);
     if (index >= 0) {
-      this.library.record(file);
       this.preview.set({ files, index });
     }
   }
@@ -688,7 +701,7 @@ export class DashboardComponent {
           this.renaming.set(false);
           this.renameTarget.set(null);
           this.media.update((list) => list.map((m) => (m.id === updated.id ? updated : m)));
-          this.savedFiles = this.savedFiles?.map((m) => m.id === updated.id ? updated : m) ?? null;
+          if (this.personal()) this.loadMedia(true);
         },
         error: (error) => {
           this.renaming.set(false);
@@ -702,6 +715,7 @@ export class DashboardComponent {
 
   openMove(file: Media): void {
     this.closeAllMenus();
+    if (this.personal()) this.loadAllFolders();
     this.moveTarget.set(file);
     this.moveDestination.set(file.folderId ?? null);
     this.moveError.set(null);
@@ -728,7 +742,6 @@ export class DashboardComponent {
         this.moving.set(false);
         this.moveTarget.set(null);
         // The file may have moved out of the folder that's currently open.
-        this.savedFiles = null;
         this.loadMedia();
       },
       error: (error) => {
@@ -741,6 +754,7 @@ export class DashboardComponent {
   // ===================== Mode Folder =====================
   openMoveFolder(folder: Folder): void {
     this.closeAllMenus();
+    if (this.personal()) this.loadAllFolders();
 
     this.moveFolderTarget.set(folder);
     this.moveFolderDestination.set(folder.parentFolderId ?? null);

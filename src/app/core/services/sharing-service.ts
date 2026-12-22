@@ -20,6 +20,8 @@ export interface Sharing {
   link: { token: string; role: ShareRole } | null;
 }
 export interface SharedItem extends ShareTarget {
+  starred?: boolean;
+  lastOpenedAt?: string | null;
   owner: string;
   role: ShareRole;
   sharedAt: string | null;
@@ -66,12 +68,15 @@ export class SharingService {
     return token ? { 'X-Share-Link': token } : {};
   }
 
-  list(token: string | null, folderId?: string) {
+  list(token: string | null, folderId?: string, library?: 'starred' | 'recent' | null) {
     if (token !== null)
       return this.http.get<SharedListing>(this.shared + '/public', {
         headers: this.headers(token),
         params: folderId ? { folder: folderId } : {},
       });
+    if (library && !folderId) {
+      return this.http.get<SharedListing>(this.base + '/library/' + library + '/shared');
+    }
     return this.http.get<SharedListing>(
       this.shared + (folderId ? '/folders/' + encodeURIComponent(folderId) : ''),
     );

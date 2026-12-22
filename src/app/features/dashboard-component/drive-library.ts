@@ -1,17 +1,34 @@
-import { Injectable, WritableSignal, inject, signal } from '@angular/core';
-import { EMPTY, defer, expand, reduce } from 'rxjs';
+import { HttpClient } from '@angular/common/http';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EMPTY, Subject, concatMap, expand, finalize, from, last, reduce } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { MediaService } from '../../core/services/media-service';
+import type { SharedItem } from '../../core/services/sharing-service';
 import { Folder } from '../../shared/models/folder';
 import { Media, MediaType } from '../../shared/models/media';
 
-type Entry = Folder | Media;
-interface Preferences {
-  stars: string[];
-  recent: string[];
+type Entry = Folder | Media | Pick<SharedItem, 'kind' | 'id' | 'starred'>;
+type LibraryChange =
+  | { action: 'import' }
+  | { action: 'open'; kind: 'file' | 'folder'; shared: boolean }
+  | { action: 'star'; kind: 'file' | 'folder'; id: string; starred: boolean; shared: boolean };
+
+function kind(item: Entry) {
+  if ('kind' in item) return item.kind;
+  return 'filename' in item ? 'file' : 'folder';
 }
 
-function key(item: Entry): string {
-  return ('filename' in item ? 'file:' : 'folder:') + item.id;
+function legacyKeys(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [
+    ...new Set(
+      value.filter(
+        (key): key is string =>
+          typeof key === 'string' && /^(file|folder):[a-zA-Z0-9_-]{1,128}$/.test(key),
+      ),
+    ),
+  ];
 }
 
 export function folderPath(folders: Folder[], id: string): Folder[] {
@@ -57,99 +74,127 @@ export class Usage {
   }
 }
 
-// The API has no favorites or activity endpoints. Persist only account-scoped item IDs.
+// Scoped to the drive shell so writes can finish while navigating between views.
 @Injectable({ providedIn: 'root' })
 export class DriveLibrary {
+  private readonly http = inject(HttpClient);
   private readonly media = inject(MediaService);
-  private readonly accounts = new Map<string, WritableSignal<Preferences>>();
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly url = environment.apiBaseUrl + '/api/library';
+  private readonly pending = signal(new Set<string>());
+  private readonly changes = new Subject<LibraryChange>();
+  readonly changed = this.changes.asObservable();
+  readonly error = signal('');
 
-  private preferences(userId: string) {
-    let state = this.accounts.get(userId);
-    if (!state) {
-      const initial: Preferences = { stars: [], recent: [] };
-      try {
-        const saved =
-          userId && JSON.parse(localStorage.getItem('telestore.library.' + userId) ?? 'null');
-        if (Array.isArray(saved?.stars)) initial.stars = saved.stars;
-        if (Array.isArray(saved?.recent)) initial.recent = saved.recent;
-      } catch {
-        /* Browser storage can be unavailable. */
-      }
-      state = signal(initial);
-      this.accounts.set(userId, state);
-    }
-    return state;
+  folders(section: 'starred' | 'recent') {
+    return this.http.get<Folder[]>(this.url + '/' + section + '/folders');
   }
 
-  private save(item: Entry, update: (current: Preferences) => Preferences): void {
-    const state = this.preferences(item.userId);
-    state.update(update);
-    if (!item.userId) return;
-    try {
-      localStorage.setItem('telestore.library.' + item.userId, JSON.stringify(state()));
-    } catch {
-      /* Keep changes in memory for the open drive. */
-    }
-  }
-
-  starred(item: Entry): boolean {
-    return this.preferences(item.userId)().stars.includes(key(item));
+  saving(item: Entry): boolean {
+    return this.pending().has(this.itemUrl(item));
   }
 
   toggleStar(item: Entry): void {
-    const id = key(item);
-    this.save(item, ({ stars, recent }) => ({
-      stars: stars.includes(id) ? stars.filter((value) => value !== id) : [id, ...stars],
-      recent,
-    }));
+    if (this.saving(item)) return;
+    const key = this.itemUrl(item);
+    const starred = !item.starred;
+    this.error.set('');
+    this.pending.update((keys) => new Set(keys).add(key));
+    this.http
+      .put<void>(key + '/star', { starred })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() =>
+          this.pending.update((keys) => {
+            const next = new Set(keys);
+            next.delete(key);
+            return next;
+          }),
+        ),
+      )
+      .subscribe({
+        next: () =>
+          this.changes.next({
+            action: 'star',
+            kind: kind(item),
+            id: item.id,
+            starred,
+            shared: 'kind' in item,
+          }),
+        error: () => this.error.set('Couldn’t save this star. Please try again.'),
+      });
   }
 
   record(item: Entry): void {
-    const id = key(item);
-    this.save(item, ({ stars, recent }) => ({
-      stars,
-      recent: [id, ...recent.filter((value) => value !== id)].slice(0, 60),
-    }));
+    this.http
+      .post<void>(this.itemUrl(item) + '/open', null)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.changes.next({ action: 'open', kind: kind(item), shared: 'kind' in item }),
+        error: () => this.error.set('Couldn’t update Recent. Open the item again to retry.'),
+      });
   }
 
-  recentIndex(item: Entry): number {
-    return this.preferences(item.userId)().recent.indexOf(key(item));
+  private itemUrl(item: Entry) {
+    return (
+      this.url +
+      ('kind' in item ? '/shared/' : '/') +
+      kind(item) +
+      '/' +
+      encodeURIComponent(item.id)
+    );
   }
 
-  // Stop reading metadata as soon as all saved files have been found.
-  // Storage must visit every page, but only retains counters.
-  scan(section: 'starred' | 'recent' | 'storage') {
-    const page = (index: number) => this.media.getMedia(index, 100);
-    return defer(() => {
-      let missing: Set<string> | undefined;
-      return page(0).pipe(
-        expand((result, index) => {
-          if (!result.content.length || index + 1 >= result.totalPages) return EMPTY;
-          if (section !== 'storage') {
-            if (!missing) {
-              const prefs = this.preferences(result.content[0].userId)();
-              const ids = section === 'starred' ? prefs.stars : prefs.recent;
-              missing = new Set(
-                ids.filter((id) => typeof id === 'string' && id.startsWith('file:')),
-              );
-            }
-            for (const file of result.content) missing.delete(key(file));
-            if (!missing.size) return EMPTY;
+  importLegacy(userId: string): void {
+    const key = 'telestore.library.' + userId;
+    let raw: string | null;
+    let saved: unknown;
+    try {
+      raw = localStorage.getItem(key);
+      if (!raw) return;
+      saved = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!saved || typeof saved !== 'object') return;
+    const stars = legacyKeys('stars' in saved ? saved.stars : []);
+    const recent = legacyKeys('recent' in saved ? saved.recent : []).slice(0, 60);
+    if (!stars.length && !recent.length) return;
+
+    const batches = [];
+    for (let i = 0; i < Math.max(1, stars.length); i += 500) {
+      batches.push({ userId, stars: stars.slice(i, i + 500), recent: i === 0 ? recent : [] });
+    }
+    from(batches)
+      .pipe(
+        concatMap((batch) => this.http.post<void>(this.url + '/import', batch)),
+        last(),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: () => {
+          try {
+            if (localStorage.getItem(key) === raw) localStorage.removeItem(key);
+          } catch {
+            // The server can safely replay an import if storage becomes unavailable.
           }
-          return page(index + 1);
-        }),
-        reduce(
-          (output, result) => {
-            for (const file of result.content) {
-              if (section === 'storage') output.usage.add(file);
-              else if (section === 'starred' ? this.starred(file) : this.recentIndex(file) >= 0)
-                output.files.push(file);
-            }
-            return output;
-          },
-          { files: [] as Media[], usage: new Usage() },
-        ),
-      );
-    });
+          this.changes.next({ action: 'import' });
+        },
+        error: () =>
+          this.error.set('Couldn’t import your saved stars and history. Reload to retry.'),
+      });
+  }
+
+  usage() {
+    const page = (index: number) => this.media.getMedia(index, 100);
+    return page(0).pipe(
+      expand((result, index) =>
+        result.content.length && index + 1 < result.totalPages ? page(index + 1) : EMPTY,
+      ),
+      reduce((usage, result) => {
+        for (const file of result.content) usage.add(file);
+        return usage;
+      }, new Usage()),
+    );
   }
 }
